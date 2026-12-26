@@ -1,12 +1,14 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:sensors_plus/sensors_plus.dart';
-import '../theme/app_theme.dart';
-import '../services/mqtt_service.dart';
-import '../widgets/tilt_view.dart';
-import '../widgets/gauge_view.dart';
 
-/// Gravity (tilt) control mode using accelerometer.
+import '../services/mqtt_service.dart';
+import '../services/robot_control_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/gauge_view.dart';
+import '../widgets/tilt_view.dart';
+
 class GravityScreen extends StatefulWidget {
   const GravityScreen({super.key});
 
@@ -16,8 +18,11 @@ class GravityScreen extends StatefulWidget {
 
 class _GravityScreenState extends State<GravityScreen> {
   StreamSubscription? _accelSub;
-  double _tiltX = 0, _tiltY = 0;
-  double _pitch = 0, _roll = 0, _yaw = 0;
+  double _tiltX = 0;
+  double _tiltY = 0;
+  double _pitch = 0;
+  double _roll = 0;
+  double _yaw = 0;
   double _sensitivity = 1.5;
   static const double _maxTiltAngle = 45;
   static const double _deadzone = 0.1;
@@ -41,19 +46,20 @@ class _GravityScreenState extends State<GravityScreen> {
         _tiltY = -normSpeed;
       });
 
-      final mqtt = MqttService();
-      mqtt.publish(mqtt.topicControlMove, {
-        'speed': (normSpeed * 100).roundToDouble() / 100,
-        'turn': (normTurn * 100).roundToDouble() / 100,
-      });
+      unawaited(
+        RobotControlService().sendMovement(
+          speed: normSpeed,
+          turn: normTurn,
+          mode: 'gravity',
+        ),
+      );
     });
   }
 
   @override
   void dispose() {
     _accelSub?.cancel();
-    final mqtt = MqttService();
-    mqtt.publish(mqtt.topicControlMove, {'speed': 0.0, 'turn': 0.0});
+    unawaited(RobotControlService().stop(mode: 'gravity'));
     super.dispose();
   }
 
@@ -63,127 +69,161 @@ class _GravityScreenState extends State<GravityScreen> {
       listenable: MqttService(),
       builder: (context, _) {
         final mqtt = MqttService();
-        return Row(
-          children: [
-            // Left: Tilt visualizer
-            Expanded(
-              flex: 42,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: TiltView(tiltX: _tiltX, tiltY: _tiltY),
-              ),
-            ),
-            // Center: Data + sensitivity
-            Expanded(
-              flex: 58,
-              child: Column(
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxHeight < 520;
+            final tiltHeight = compact ? 260.0 : 340.0;
+            final gaugeHeight = compact ? 180.0 : 240.0;
+            final padding = compact ? 12.0 : 16.0;
+
+            return SingleChildScrollView(
+              padding: EdgeInsets.symmetric(vertical: compact ? 8 : 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Gauges
                   Expanded(
-                    flex: 5,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: GaugeView(
-                              label: 'ANGLE',
-                              unit: '°',
-                              minValue: -45,
-                              maxValue: 45,
-                              value: mqtt.angle,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: GaugeView(
-                              label: 'SPEED',
-                              unit: '%',
-                              minValue: 0,
-                              maxValue: 100,
-                              value: mqtt.speed,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  // Gyroscope data
-                  Expanded(
-                    flex: 2,
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'Pitch: ${_pitch.toStringAsFixed(1)}°',
-                            style: AppTextStyles.dataValue(),
-                          ),
-                          Text(
-                            'Roll: ${_roll.toStringAsFixed(1)}°',
-                            style: AppTextStyles.dataValue(),
-                          ),
-                          Text(
-                            'Yaw: ${_yaw.toStringAsFixed(1)}°',
-                            style: AppTextStyles.dataValue(),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  // Sensitivity slider
-                  Expanded(
-                    flex: 2,
+                    flex: compact ? 38 : 42,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'Sensitivity: ${_sensitivity.toStringAsFixed(1)}×',
-                            style: AppTextStyles.caption(),
-                          ),
-                          Slider(
-                            value: _sensitivity,
-                            min: 0.5,
-                            max: 3.0,
-                            divisions: 25,
-                            onChanged: (v) => setState(() => _sensitivity = v),
-                          ),
-                        ],
+                      padding: EdgeInsets.all(padding),
+                      child: SizedBox(
+                        height: tiltHeight,
+                        child: TiltView(tiltX: _tiltX, tiltY: _tiltY),
                       ),
                     ),
                   ),
-                  // Connection
                   Expanded(
-                    flex: 1,
-                    child: Center(
-                      child: Text(
-                        mqtt.isConnected ? '● CONNECTED' : '● DISCONNECTED',
-                        style: TextStyle(
-                          color: mqtt.isConnected
-                              ? AppColors.success
-                              : AppColors.danger,
-                          fontSize: 13,
-                        ),
+                    flex: compact ? 62 : 58,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(0, padding, padding, padding),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            height: gaugeHeight,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Padding(
+                                    padding: EdgeInsets.all(compact ? 2 : 4),
+                                    child: GaugeView(
+                                      label: 'ANGLE',
+                                      unit: 'deg',
+                                      minValue: -45,
+                                      maxValue: 45,
+                                      value: mqtt.angle,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Padding(
+                                    padding: EdgeInsets.all(compact ? 2 : 4),
+                                    child: GaugeView(
+                                      label: 'SPEED',
+                                      unit: '%',
+                                      minValue: 0,
+                                      maxValue: 100,
+                                      value: mqtt.speed,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            margin: EdgeInsets.symmetric(
+                              horizontal: compact ? 10 : 16,
+                            ),
+                            padding: EdgeInsets.all(compact ? 8 : 10),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    'Pitch: ${_pitch.toStringAsFixed(1)} deg',
+                                    style: AppTextStyles.dataValue(),
+                                  ),
+                                  Text(
+                                    'Roll: ${_roll.toStringAsFixed(1)} deg',
+                                    style: AppTextStyles.dataValue(),
+                                  ),
+                                  Text(
+                                    'Yaw: ${_yaw.toStringAsFixed(1)} deg',
+                                    style: AppTextStyles.dataValue(),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            margin: EdgeInsets.symmetric(
+                              horizontal: compact ? 10 : 16,
+                            ),
+                            padding: EdgeInsets.fromLTRB(
+                              compact ? 8 : 12,
+                              compact ? 8 : 12,
+                              compact ? 8 : 12,
+                              compact ? 4 : 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  'Sensitivity: ${_sensitivity.toStringAsFixed(1)}x',
+                                  style: AppTextStyles.caption(),
+                                ),
+                                Slider(
+                                  value: _sensitivity,
+                                  min: 0.5,
+                                  max: 3.0,
+                                  divisions: 25,
+                                  onChanged: (v) =>
+                                      setState(() => _sensitivity = v),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: compact ? 10 : 16,
+                            ),
+                            child: Text(
+                              !mqtt.isConnected
+                                  ? 'APP MQTT OFFLINE'
+                                  : mqtt.isRobotConnected
+                                  ? 'ROBOT ONLINE'
+                                  : 'APP LINK OK / ROBOT OFFLINE',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: !mqtt.isConnected
+                                    ? AppColors.danger
+                                    : mqtt.isRobotConnected
+                                    ? AppColors.success
+                                    : AppColors.secondaryAccent,
+                                fontSize: compact ? 12 : 13,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
+            );
+          },
         );
       },
     );

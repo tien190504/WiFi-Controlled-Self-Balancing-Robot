@@ -1,12 +1,20 @@
 idf_component_register(
-    SRCS "main.c"
+    SRCS
+        "angle_kalman.c"
+        "main.c"
+        "balance_controller.c"
+        "imu_mpu6050.c"
+        "motor_driver.c"
+        "robot_mqtt.c"
+        "telemetry.c"
     INCLUDE_DIRS "."
     REQUIRES
         driver
+        esp_adc
         esp_event
-        esp_http_server
         esp_netif
         esp_timer
         esp_wifi
         json
+        mqtt
         nvs_flash)

@@ -1,0 +1,14 @@
+# Preserve CAD and media bytes for SHA-256 checks.
+*.step binary
+*.stl binary
+*.glb binary
+*.mp4 binary
+*.webp binary
+*.jar binary
+*.png binary
+*.jpg binary
+Chassis/Orbit17/Ban_giu_vo/*.json text eol=lf
+Chassis/Orbit17/PHIEU_IN.txt -text
+robot_backend/mvnw text eol=lf
+robot_backend/mvnw.cmd text eol=crlf
+render_output/*.py text eol=lf

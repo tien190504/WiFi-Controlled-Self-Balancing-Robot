@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orbit 17 · Duyệt thứ tự tháo lắp</title>
+<style>
+:root{--ink:#142d3d;--sub:#4d6774;--green:#08695e;--line:#d6e2e5;--air:#f3f7f8}*{box-sizing:border-box}
+body{margin:0;background:var(--air);color:var(--ink);font:15px/1.55 "Segoe UI",Arial,sans-serif}main{max-width:1380px;margin:auto;padding:32px 40px}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,3vw,34px);line-height:1.24;letter-spacing:-.8px;margin:7px 0 10px}
+h2{font-size:19px;letter-spacing:-.25px;margin-bottom:10px}header{border-top:4px solid var(--green);padding:20px 0 18px}
+.upper{font-weight:700;letter-spacing:1.65px;color:var(--green);font-size:12px}.muted,small{color:var(--sub)}
+.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:15px}
+button,input,select{font:inherit;color:inherit;border:1px solid #b9cbd1;border-radius:7px;padding:8px 13px;background:#fff}button,select{cursor:pointer}
+button:hover,select:hover{border-color:var(--green)}button[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}
+.steps button{text-align:left;display:flex;flex-direction:column;gap:5px;padding:14px 16px;justify-content:space-between}
+.steps b{font-size:16px}.steps span{font-size:13px;opacity:.86}
+.callout{border-left:4px solid #c86523;background:#fff9f1;padding:14px 20px;margin:0 0 21px;border-radius:3px}
+.callout ul{padding-left:20px;margin:5px 0}.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}.bar input{flex:1;min-width:170px}
+#count{font-weight:600;color:var(--green);margin-left:auto}section{border-radius:10px;background:#fff;padding:18px;border:1px solid var(--line)}
+.scroll{max-height:61vh;overflow:auto;margin-top:12px;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:separate;border-spacing:0;width:100%;background:white;font-size:14px}td,th{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #e2eaec}
+th{background:#203c4d;color:white;font-size:13px;font-weight:600;white-space:nowrap;position:sticky;top:0;z-index:2}
+tr:last-child td{border-bottom:0}tbody tr:hover{background:#eff8f6}
+.num,code{font-family:Consolas,monospace;font-size:13px;white-space:nowrap}code{color:#08695e}
+.num{font-variant-numeric:tabular-nums}.tag{display:inline-block;padding:2px 6px;background:#e7f5f0;color:#065b50;border-radius:4px;font-size:12px;white-space:nowrap;font-weight:600}
+.note{display:block;color:var(--sub);font-size:13px;margin-top:3px;max-width:40em}.sw{display:inline-block;vertical-align:middle;width:10px;height:10px;border-radius:2px;margin-right:6px;outline:1px solid #0002}
+#selection{margin-bottom:12px;color:var(--sub);font-size:14px}.foot{font-size:13px;color:var(--sub);padding-top:14px}details summary{cursor:pointer;font-size:13px}
+@media(max-width:880px){main{padding:15px}.steps{grid-template-columns:repeat(2,1fr)}.steps button{padding:10px}.bar input{width:100%;flex-basis:100%}section{padding:12px}}
+@media print{.bar{display:none}.scroll{max-height:none;overflow:visible}main{padding:4px}th{position:static;background:white;color:black}tr{break-inside:avoid}td,th,.num,code{font-size:10px}body{background:white}}
+</style></head><body><main>
+<header><div class="upper">ORBIT 17 &nbsp; / &nbsp; GIAI ĐOẠN 1 &nbsp; / &nbsp; CHỜ DUYỆT</div>
+<h1>Danh sách linh kiện và thứ tự tháo lắp</h1><p id="stats"></p>
+<p class="muted">Mỗi mesh được tính một lần theo nhóm tháo riêng. Các linh kiện có thể di chuyển theo cụm mẹ trước khi tháo lẻ.</p></header>
+<div id="steps" class="steps"></div>
+<div class="callout"><strong>Những điểm cần duyệt trước khi làm video</strong><ul id="decisions"></ul></div>
+<section><div class="bar"><button id="all">Cả 5 bước</button><button id="list" aria-pressed="true">Từng mesh</button><button id="sequence" aria-pressed="false">Trình tự thao tác</button>
+<input placeholder="Tìm tên mesh, ESP32, bánh, M3…" id="q" type="search" aria-label="Tìm chi tiết"><span id="count"></span></div>
+<div id="selection"></div>
+<div class="muted">Đơn vị mm. Kích thước và tâm AABB theo thứ tự X, Y, Z của CAD gốc. Chọn bước phía trên để lọc. Bảng làm tròn đến 0,001 mm.</div>
+<div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+<p class="foot">Chỉ số mesh của GLB bắt đầu từ 0. Tâm AABB là trung điểm hộp bao theo các trục, khác với trọng tâm vật lý. Miền di chuyển của dây mềm cần kiểm tra riêng ở giai đoạn sau. Lắp lại theo thứ tự và hướng ngược, thay vật tư tiêu hao.</p></section>
+<p class="foot">Nguồn &nbsp; · &nbsp; Chassis / Orbit17 / Ban_giu_vo / lap.glb &nbsp; · &nbsp; Kiểm tra tên theo Orbit17_Giu_vo.step</p></main>
+<script id="dataset" type="application/json">MANIFEST_DATA</script>
+<script>
+const $=id=>document.getElementById(id),doc=JSON.parse($('dataset').textContent),summary=doc.summary;
+const f=n=>n.toLocaleString('vi-VN',{maximumFractionDigits:3}),xyz=v=>v.map(f).join(' · ');
+const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const match=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d');
+const axes=a=>a||'—',units=new Map(doc.units.map(g=>[g.id,g]));
+let step=0,seq=false;
+$('stats').textContent=summary.mesh_count+' mesh  ·  '+summary.units+' nhóm  ·  '+f(summary.triangles)+' tam giác  ·  Kích thước bao '+summary.bbox.size_mm.map(f).join(' × ')+' mm';
+for(let d of doc.approval_points_vi){let li=document.createElement('li');li.textContent=d;$('decisions').append(li)}
+for(let g of doc.steps){let b=document.createElement('button');b.innerHTML='<span>BƯỚC 0'+g.step+' &nbsp; · &nbsp; '+g.mesh_count+' mesh</span><b>'+escapeText(g.title_vi)+'</b>';b.onclick=()=>{step=g.step;$('q').value='';draw()};$('steps').append(b)}
+const extra={lift_78:'Nâng cụm vỏ 78 mm',release_plug:'Tách giắc 4 mm',stow_plug:'Thu dây chừa'};
+function draw(){
+ const query=match($('q').value.trim());
+ for(const [k,b] of [...$('steps').children].entries())b.setAttribute('aria-pressed',k+1===step);
+ $('all').setAttribute('aria-pressed',!step);$('list').setAttribute('aria-pressed',!seq);$('sequence').setAttribute('aria-pressed',seq);
+ $('selection').textContent=step?doc.steps[step-1].description_vi:(seq?'Danh sách theo thứ tự tháo. Đế dưới giữ nguyên trên giá. Các cụm mẹ bao gồm cả chi tiết đi cùng.':'Các mesh theo thứ tự tháo. Chuyển sang Trình tự thao tác để xem những chi tiết đi theo cụm mẹ.');
+ let out=[],cols=seq?['Bước','Lượt','Thao tác và ghi chú','Trục CAD','Trục cảnh','Khối đi cùng']:['Bước','ID','Tên mesh gốc','Nhóm tháo','Kích thước X · Y · Z','Tâm X · Y · Z','CAD → Cảnh'];
+ $('head').innerHTML='<tr>'+cols.map(c=>'<th>'+c+'</th>').join('')+'</tr>';
+ if(seq){
+  doc.disassembly_actions.forEach((a,k)=>{
+   const g=units.get(a.id),label=extra[a.id]||(g&&g.label_vi);
+   const names=a.mesh_names.concat(a.flex_deform_names||[]);
+   if((step&&a.step!==step)||!match([label,...names,a.notes_vi].join(' ')).includes(query))return;
+   const block='<details><summary>'+names.length+' mesh</summary>'+names.map(n=>'<code>'+escapeText(n)+'</code>').join('<br>')+'</details>';
+   out.push(['0'+a.step,k+1,'<b>'+escapeText(label)+'</b><span class="note">'+escapeText(a.notes_vi||g?.method_vi||'')+'</span>',axes(a.axis_cad),axes(a.axis_scene),block]);
+  });
+ }else{
+  for(let r of doc.parts){
+   const g=units.get(r.unit_id),b=r.bbox;
+   if((step&&r.step!==step)||!match([r.name,r.unit_label_vi,r.unit_id,r.cable?.title||''].join(' ')).includes(query))continue;
+   const name='<i class="sw" style="background:'+r.color_hex+'"></i><code>'+escapeText(r.name)+'</code>';
+   out.push(['0'+r.step,r.mesh_index,name,'<b>'+escapeText(r.unit_label_vi)+'</b><span class="note">'+escapeText(g.method_vi)+'</span>',
+     '<span class="num">'+xyz(b.size_mm)+'</span>','<span class="num">'+xyz(b.center_mm)+'</span>',
+     '<span class="tag">'+(r.axis_cad?r.axis_cad+' → '+r.axis_scene:'—')+'</span>']);
+  }
+ }
+ $('count').textContent=out.length+(seq?' thao tác':' mesh');
+ $('rows').innerHTML=out.map(row=>'<tr>'+row.map(s=>'<td>'+s+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="7">Không tìm thấy. Thử chọn cả 5 bước hoặc đổi từ khóa.</td></tr>';
+ document.querySelector('.scroll').scrollTop=0
+}
+$('all').onclick=()=>{step=0;$('q').value='';draw()};$('q').oninput=draw;$('list').onclick=()=>{seq=false;draw()};$('sequence').onclick=()=>{seq=true;draw()};draw();
+</script></body></html>

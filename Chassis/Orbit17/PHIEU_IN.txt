@@ -1,0 +1,41 @@
+ORBIT 17    /    V2.1    /    PHIẾU IN FDM
+
+01 BỘ     •     11 MẪU STL     •     20 CHI TIẾT     •     4 MÀU ĐỀ XUẤT
+
+Đơn vị mm. Giữ 100% theo cả ba trục. Mỗi STL chứa một chi tiết.
+Nhân bản theo cột SL, kể cả hai gá giống nhau và hai thanh giữ tán giống nhau.
+Chỉ in các chi tiết trong bảng. Chủ máy đã có bánh Ø80 và linh kiện điện tử.
+
+Tệp                 SL   Màu         Kích thước XYZ (mm)    Thành   Infill
+01_Chin.stl          1   Than chì     130 × 170 × 31           4      25%
+02_Motor.stl         2   Than chì      39 ×  80 × 52           6      50%
+03_Belt.stl          1   Cam          131 × 177 × 4            4      30%
+04_Shell.stl         1   Trắng ngà    130 × 176 × 60           4      25%
+05_Post27.stl        4   Than chì      12 ×  12 × 27           5      40%
+06_Post56.stl        4   Than chì      12 ×  12 × 56           5      40%
+07_Cap.stl           1   Than chì     114 ×  94 × 29,2         4      20%
+08_Visor.stl         1   Than chì      93 ×  42 × 4            4      30%
+09_Eye.stl           2   Xanh ngọc   11,5 × 20,5 × 4,8        3      30%
+10_Rim.stl           1   Cam         88,4 ×  79 × 4            4      35%
+11_Rail.stl          2   Cam           39 ×  81 × 5,2          5      45%
+
+Đối chiếu số lượng    •    13 than chì    /    4 cam    /    1 trắng ngà    /    2 xanh ngọc
+
+VẬT LIỆU VÀ HƯỚNG IN
+• Đề xuất PETG. Gá 02 gần động cơ, cân nhắc ABS nếu máy và điều kiện làm việc phù hợp.
+• Thông số tham khảo cho đầu phun 0,4 mm, lớp 0,2 mm, trên/dưới 5 lớp đặc, infill gyroid.
+• Giữ hướng Z trong STL. Tự đặt vào giữa bàn. Mỗi chi tiết riêng lẻ vừa bàn 220 × 220 × 250.
+• 01 mở lên. 03 nằm phẳng. 04 và 07 đã úp mặt ngoài xuống bàn, miệng rỗng hướng lên.
+• 02 đặt chân 39 × 80 xuống bàn. Mặt bích đứng. Tránh đỡ kín lỗ vít M3 và khe thoáng.
+• Kiểm tra đường bắc cầu ở đỉnh lỗ Ø22,6 của 02 và ô USB của 04. Nếu cần, đỡ cục bộ dễ gỡ.
+• 05 và 06 dựng thẳng, lỗ dọc Z. Có thể thêm brim 4–6 mm cho 06. Gỡ sạch brim sau in.
+• 08 mặt vát xuống. 09 và 10 đặt phẳng. 11 hốc lục giác ngửa lên, làm sạch chỉ nhựa trong hốc.
+• Bù chân voi theo máy. Không dán ráp, tự khoan rộng hoặc thay đổi tỷ lệ toàn bộ.
+
+KIỂM TRA TRƯỚC KHI IN HẾT
+• Đề nghị báo giá theo khối lượng và thời gian thực tế sau khi cắt lớp.
+• Ưu tiên in trước 1 chiếc 02 và 1 chiếc 11 để thử với NEMA 17 và tán M3 của khách.
+  Hai chiếc đạt yêu cầu được tính luôn vào số lượng trong bảng.
+• 02 có lỗ Ø3,4 trên hình vuông 31 × 31 và tâm Ø22,6. 11 có hốc 5,85 giữa hai mặt phẳng,
+  sâu 2,8 cho tán lục giác M3 thường 5,5 × 2,4. Kiểm tra vít M3 xuyên được sau in.
+• Chỉ in các phần còn lại sau khi khách đã so tâm PCB và kiểm tra khay pin, công tắc, khớp bánh.

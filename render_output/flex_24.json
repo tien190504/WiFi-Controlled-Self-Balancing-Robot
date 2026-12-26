@@ -1,0 +1,847 @@
+{
+  "fps": 24,
+  "samples": 93,
+  "step_sha256": "37e54dd241ec6b2534a8ebfa7283363bfbe8bc95c5a22805b60fb795ad97bda7",
+  "common_tests": 1462,
+  "max_length_error_mm": 2.0924915133946342e-09,
+  "collisions": 0,
+  "poses": [
+    {
+      "key": "lift_78",
+      "fraction": 0,
+      "height_mm": 0,
+      "gap_mm": 0,
+      "length_error_mm": 2.9100988285790663e-10,
+      "common_tests": 82,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 4.7e-05,
+      "height_mm": 0.003675,
+      "gap_mm": 0.0,
+      "length_error_mm": 8.727454314794159e-10,
+      "common_tests": 82,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.004014,
+      "height_mm": 0.313062,
+      "gap_mm": 0.0,
+      "length_error_mm": 8.330403034051415e-11,
+      "common_tests": 82,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.014055,
+      "height_mm": 1.096318,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.110038283513859e-09,
+      "common_tests": 81,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.029738,
+      "height_mm": 2.319596,
+      "gap_mm": 0.0,
+      "length_error_mm": 2.107185537170153e-10,
+      "common_tests": 81,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.050629,
+      "height_mm": 3.949047,
+      "gap_mm": 0.0,
+      "length_error_mm": 8.539586815459188e-10,
+      "common_tests": 81,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.076293,
+      "height_mm": 5.950824,
+      "gap_mm": 0.0,
+      "length_error_mm": 2.0924915133946342e-09,
+      "common_tests": 81,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.106296,
+      "height_mm": 8.29108,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.883876166175469e-09,
+      "common_tests": 63,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.140205,
+      "height_mm": 10.935965,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.0714131803979399e-09,
+      "common_tests": 49,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.177585,
+      "height_mm": 13.851633,
+      "gap_mm": 0.0,
+      "length_error_mm": 3.439879492361797e-10,
+      "common_tests": 48,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.218003,
+      "height_mm": 17.004235,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.9949197849200573e-10,
+      "common_tests": 32,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.261025,
+      "height_mm": 20.359924,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.0718679277488263e-09,
+      "common_tests": 28,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.306216,
+      "height_mm": 23.884853,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.6345325093425345e-10,
+      "common_tests": 27,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.353143,
+      "height_mm": 27.545172,
+      "gap_mm": 0.0,
+      "length_error_mm": 5.339018116501393e-10,
+      "common_tests": 21,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.401372,
+      "height_mm": 31.307035,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.7671197838353692e-09,
+      "common_tests": 19,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.450469,
+      "height_mm": 35.136594,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.8353887298871996e-09,
+      "common_tests": 14,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.5,
+      "height_mm": 39.0,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.0741132427938282e-09,
+      "common_tests": 14,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.549531,
+      "height_mm": 42.863406,
+      "gap_mm": 0.0,
+      "length_error_mm": 4.858975444221869e-10,
+      "common_tests": 13,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.598628,
+      "height_mm": 46.692965,
+      "gap_mm": 0.0,
+      "length_error_mm": 3.8616576603089925e-10,
+      "common_tests": 13,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.646857,
+      "height_mm": 50.454828,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.5864998204051517e-09,
+      "common_tests": 13,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.693784,
+      "height_mm": 54.115147,
+      "gap_mm": 0.0,
+      "length_error_mm": 8.021743269637227e-10,
+      "common_tests": 13,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.738975,
+      "height_mm": 57.640076,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.3812098131893435e-09,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.781997,
+      "height_mm": 60.995765,
+      "gap_mm": 0.0,
+      "length_error_mm": 4.644107320928015e-11,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.822415,
+      "height_mm": 64.148367,
+      "gap_mm": 0.0,
+      "length_error_mm": 9.520704224996734e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.859795,
+      "height_mm": 67.064035,
+      "gap_mm": 0.0,
+      "length_error_mm": 6.773746008548187e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.893704,
+      "height_mm": 69.70892,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.1776819519582205e-09,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.923707,
+      "height_mm": 72.049176,
+      "gap_mm": 0.0,
+      "length_error_mm": 7.156586434575729e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.949371,
+      "height_mm": 74.050953,
+      "gap_mm": 0.0,
+      "length_error_mm": 7.298979198822053e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.970262,
+      "height_mm": 75.680404,
+      "gap_mm": 0.0,
+      "length_error_mm": 8.007248197827721e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.985945,
+      "height_mm": 76.903682,
+      "gap_mm": 0.0,
+      "length_error_mm": 6.575646693818271e-10,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.995986,
+      "height_mm": 77.686938,
+      "gap_mm": 0.0,
+      "length_error_mm": 6.491802650998579e-10,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 0.999953,
+      "height_mm": 77.996325,
+      "gap_mm": 0.0,
+      "length_error_mm": 5.437357231130591e-10,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "lift_78",
+      "fraction": 1,
+      "height_mm": 78,
+      "gap_mm": 0,
+      "length_error_mm": 2.879119165299926e-11,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0,
+      "height_mm": 78,
+      "gap_mm": 0,
+      "length_error_mm": 2.879119165299926e-11,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.000286,
+      "height_mm": 78.0,
+      "gap_mm": 0.001146,
+      "length_error_mm": 3.6772007661056705e-10,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.007437,
+      "height_mm": 78.0,
+      "gap_mm": 0.02975,
+      "length_error_mm": 4.993694346921984e-10,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.023586,
+      "height_mm": 78.0,
+      "gap_mm": 0.094345,
+      "length_error_mm": 5.015010628994787e-10,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.047915,
+      "height_mm": 78.0,
+      "gap_mm": 0.19166,
+      "length_error_mm": 3.5981884138891473e-10,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.079606,
+      "height_mm": 78.0,
+      "gap_mm": 0.318422,
+      "length_error_mm": 4.3169734453840647e-10,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.11784,
+      "height_mm": 78.0,
+      "gap_mm": 0.47136,
+      "length_error_mm": 6.870095603517257e-10,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.161801,
+      "height_mm": 78.0,
+      "gap_mm": 0.647202,
+      "length_error_mm": 6.088498594181146e-10,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.210669,
+      "height_mm": 78.0,
+      "gap_mm": 0.842675,
+      "length_error_mm": 2.1884716261411086e-10,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.263627,
+      "height_mm": 78.0,
+      "gap_mm": 1.054509,
+      "length_error_mm": 2.928857156803133e-10,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.319857,
+      "height_mm": 78.0,
+      "gap_mm": 1.27943,
+      "length_error_mm": 7.855476269469364e-10,
+      "common_tests": 8,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.378542,
+      "height_mm": 78.0,
+      "gap_mm": 1.514167,
+      "length_error_mm": 1.3275780474941712e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.438862,
+      "height_mm": 78.0,
+      "gap_mm": 1.755447,
+      "length_error_mm": 4.815206011699047e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.5,
+      "height_mm": 78.0,
+      "gap_mm": 2.0,
+      "length_error_mm": 2.0318680071795825e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.561138,
+      "height_mm": 78.0,
+      "gap_mm": 2.244553,
+      "length_error_mm": 7.643734534212854e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.621458,
+      "height_mm": 78.0,
+      "gap_mm": 2.485833,
+      "length_error_mm": 4.876312686974416e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.680143,
+      "height_mm": 78.0,
+      "gap_mm": 2.72057,
+      "length_error_mm": 7.223945885925787e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.736373,
+      "height_mm": 78.0,
+      "gap_mm": 2.945491,
+      "length_error_mm": 8.319887001562165e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.789331,
+      "height_mm": 78.0,
+      "gap_mm": 3.157325,
+      "length_error_mm": 9.422080893273233e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.838199,
+      "height_mm": 78.0,
+      "gap_mm": 3.352798,
+      "length_error_mm": 2.403055532340659e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.88216,
+      "height_mm": 78.0,
+      "gap_mm": 3.52864,
+      "length_error_mm": 6.902780569362221e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.920394,
+      "height_mm": 78.0,
+      "gap_mm": 3.681578,
+      "length_error_mm": 8.334666290465975e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.952085,
+      "height_mm": 78.0,
+      "gap_mm": 3.80834,
+      "length_error_mm": 7.508447197324131e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.976414,
+      "height_mm": 78.0,
+      "gap_mm": 3.905655,
+      "length_error_mm": 2.0258994481991976e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.992563,
+      "height_mm": 78.0,
+      "gap_mm": 3.97025,
+      "length_error_mm": 7.532605650339974e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 0.999714,
+      "height_mm": 78.0,
+      "gap_mm": 3.998854,
+      "length_error_mm": 1.030059593176702e-09,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "fraction": 1,
+      "height_mm": 78,
+      "gap_mm": 4,
+      "length_error_mm": 2.870592652470805e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0,
+      "height_mm": 78,
+      "gap_mm": 4,
+      "length_error_mm": 2.870592652470805e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 4.7e-05,
+      "height_mm": 77.996325,
+      "gap_mm": 4.0,
+      "length_error_mm": 4.340279247116996e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.004014,
+      "height_mm": 77.686938,
+      "gap_mm": 3.998274,
+      "length_error_mm": 5.9969806898152456e-12,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.014055,
+      "height_mm": 76.903682,
+      "gap_mm": 3.979264,
+      "length_error_mm": 3.4449954000592697e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.029738,
+      "height_mm": 75.680404,
+      "gap_mm": 3.910168,
+      "length_error_mm": 9.133884759648936e-10,
+      "common_tests": 9,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.050629,
+      "height_mm": 74.050953,
+      "gap_mm": 3.751198,
+      "length_error_mm": 1.3151577604730846e-09,
+      "common_tests": 7,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.076293,
+      "height_mm": 72.049176,
+      "gap_mm": 3.467297,
+      "length_error_mm": 5.717879503208678e-10,
+      "common_tests": 7,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.106296,
+      "height_mm": 69.70892,
+      "gap_mm": 3.039148,
+      "length_error_mm": 6.31246166449273e-10,
+      "common_tests": 6,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.140205,
+      "height_mm": 67.064035,
+      "gap_mm": 2.472313,
+      "length_error_mm": 1.3506280538422288e-09,
+      "common_tests": 6,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.177585,
+      "height_mm": 64.148367,
+      "gap_mm": 1.803751,
+      "length_error_mm": 1.3279475297167664e-09,
+      "common_tests": 6,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.218003,
+      "height_mm": 60.995765,
+      "gap_mm": 1.105169,
+      "length_error_mm": 1.2121006420784397e-09,
+      "common_tests": 6,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.261025,
+      "height_mm": 57.640076,
+      "gap_mm": 0.48302,
+      "length_error_mm": 7.881340025051031e-10,
+      "common_tests": 6,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.306216,
+      "height_mm": 54.115147,
+      "gap_mm": 0.07511,
+      "length_error_mm": 3.878710685967235e-10,
+      "common_tests": 6,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.353143,
+      "height_mm": 50.454828,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.5864998204051517e-09,
+      "common_tests": 6,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.401372,
+      "height_mm": 46.692965,
+      "gap_mm": 0.0,
+      "length_error_mm": 3.8616576603089925e-10,
+      "common_tests": 6,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.450469,
+      "height_mm": 42.863406,
+      "gap_mm": 0.0,
+      "length_error_mm": 4.858975444221869e-10,
+      "common_tests": 6,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.5,
+      "height_mm": 39.0,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.0741132427938282e-09,
+      "common_tests": 6,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.549531,
+      "height_mm": 35.136594,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.8353887298871996e-09,
+      "common_tests": 6,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.598628,
+      "height_mm": 31.307035,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.7671197838353692e-09,
+      "common_tests": 6,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.646857,
+      "height_mm": 27.545172,
+      "gap_mm": 0.0,
+      "length_error_mm": 5.339018116501393e-10,
+      "common_tests": 6,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.693784,
+      "height_mm": 23.884853,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.6345325093425345e-10,
+      "common_tests": 4,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.738975,
+      "height_mm": 20.359924,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.0718679277488263e-09,
+      "common_tests": 4,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.781997,
+      "height_mm": 17.004235,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.9949197849200573e-10,
+      "common_tests": 4,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.822415,
+      "height_mm": 13.851633,
+      "gap_mm": 0.0,
+      "length_error_mm": 3.439879492361797e-10,
+      "common_tests": 4,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.859795,
+      "height_mm": 10.935965,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.0714131803979399e-09,
+      "common_tests": 4,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.893704,
+      "height_mm": 8.29108,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.883876166175469e-09,
+      "common_tests": 4,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.923707,
+      "height_mm": 5.950824,
+      "gap_mm": 0.0,
+      "length_error_mm": 2.0924915133946342e-09,
+      "common_tests": 4,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.949371,
+      "height_mm": 3.949047,
+      "gap_mm": 0.0,
+      "length_error_mm": 8.539586815459188e-10,
+      "common_tests": 4,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.970262,
+      "height_mm": 2.319596,
+      "gap_mm": 0.0,
+      "length_error_mm": 2.107185537170153e-10,
+      "common_tests": 4,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.985945,
+      "height_mm": 1.096318,
+      "gap_mm": 0.0,
+      "length_error_mm": 1.110038283513859e-09,
+      "common_tests": 4,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.995986,
+      "height_mm": 0.313062,
+      "gap_mm": 0.0,
+      "length_error_mm": 8.330403034051415e-11,
+      "common_tests": 4,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 0.999953,
+      "height_mm": 0.003675,
+      "gap_mm": 0.0,
+      "length_error_mm": 8.727454314794159e-10,
+      "common_tests": 4,
+      "interferences": []
+    },
+    {
+      "key": "stow_plug",
+      "fraction": 1,
+      "height_mm": 0,
+      "gap_mm": 0,
+      "length_error_mm": 2.9100988285790663e-10,
+      "common_tests": 4,
+      "interferences": []
+    }
+  ]
+}

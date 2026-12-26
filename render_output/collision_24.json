@@ -1,0 +1,417 @@
+{
+  "fps": 24,
+  "step_sha256": "37e54dd241ec6b2534a8ebfa7283363bfbe8bc95c5a22805b60fb795ad97bda7",
+  "threshold_mm3": 1e-05,
+  "note": "Discrete rigid-body poses. Flexible routes, ties and lift are separate. No continuous or tolerance guarantee.",
+  "tested_actions": 58,
+  "common_tests": 2413,
+  "collisions": 0,
+  "steps": [
+    {
+      "key": "lid_bolts",
+      "poses": 20,
+      "common_tests": 50,
+      "distance_mm": 58.0,
+      "interferences": []
+    },
+    {
+      "key": "lid",
+      "poses": 20,
+      "common_tests": 42,
+      "distance_mm": 49,
+      "interferences": []
+    },
+    {
+      "key": "visor",
+      "poses": 20,
+      "common_tests": 0,
+      "distance_mm": 52,
+      "interferences": []
+    },
+    {
+      "key": "frame_nuts",
+      "poses": 20,
+      "common_tests": 24,
+      "distance_mm": 22.5,
+      "interferences": []
+    },
+    {
+      "key": "frame_washers",
+      "poses": 20,
+      "common_tests": 24,
+      "distance_mm": 23.0,
+      "interferences": []
+    },
+    {
+      "key": "frame_screws",
+      "poses": 26,
+      "common_tests": 260,
+      "distance_mm": 118.0,
+      "interferences": []
+    },
+    {
+      "key": "release_plug",
+      "poses": 26,
+      "common_tests": 520,
+      "distance_mm": 4.0,
+      "interferences": []
+    },
+    {
+      "key": "upper_shell",
+      "poses": 26,
+      "common_tests": 0,
+      "distance_mm": 65,
+      "interferences": []
+    },
+    {
+      "key": "upper_posts",
+      "poses": 20,
+      "common_tests": 0,
+      "distance_mm": 64,
+      "interferences": []
+    },
+    {
+      "key": "orange",
+      "poses": 26,
+      "common_tests": 112,
+      "distance_mm": 68,
+      "interferences": []
+    },
+    {
+      "key": "wheel_L",
+      "poses": 20,
+      "common_tests": 5,
+      "distance_mm": 57,
+      "interferences": []
+    },
+    {
+      "key": "hub_L",
+      "poses": 20,
+      "common_tests": 13,
+      "distance_mm": 38.0,
+      "interferences": []
+    },
+    {
+      "key": "wheel_R",
+      "poses": 20,
+      "common_tests": 5,
+      "distance_mm": 57,
+      "interferences": []
+    },
+    {
+      "key": "hub_R",
+      "poses": 20,
+      "common_tests": 13,
+      "distance_mm": 38.0,
+      "interferences": []
+    },
+    {
+      "key": "rails",
+      "poses": 26,
+      "common_tests": 68,
+      "distance_mm": 74.0,
+      "interferences": []
+    },
+    {
+      "key": "pack",
+      "poses": 20,
+      "common_tests": 4,
+      "distance_mm": 39,
+      "interferences": []
+    },
+    {
+      "key": "rim",
+      "poses": 20,
+      "common_tests": 0,
+      "distance_mm": 29,
+      "interferences": []
+    },
+    {
+      "key": "rocker",
+      "poses": 20,
+      "common_tests": 10,
+      "distance_mm": 41.0,
+      "interferences": []
+    },
+    {
+      "key": "fixed_plug",
+      "poses": 20,
+      "common_tests": 25,
+      "distance_mm": 74.0,
+      "interferences": []
+    },
+    {
+      "key": "splice",
+      "poses": 20,
+      "common_tests": 0,
+      "distance_mm": 18,
+      "interferences": []
+    },
+    {
+      "key": "esp_nut",
+      "poses": 16,
+      "common_tests": 20,
+      "distance_mm": 15.9,
+      "interferences": []
+    },
+    {
+      "key": "esp_washer",
+      "poses": 16,
+      "common_tests": 20,
+      "distance_mm": 16.4,
+      "interferences": []
+    },
+    {
+      "key": "esp_screw",
+      "poses": 20,
+      "common_tests": 108,
+      "distance_mm": 28.0,
+      "interferences": []
+    },
+    {
+      "key": "esp",
+      "poses": 20,
+      "common_tests": 0,
+      "distance_mm": 12,
+      "interferences": []
+    },
+    {
+      "key": "esp_spacers",
+      "poses": 16,
+      "common_tests": 0,
+      "distance_mm": 12,
+      "interferences": []
+    },
+    {
+      "key": "driverL_nut",
+      "poses": 16,
+      "common_tests": 20,
+      "distance_mm": 15.9,
+      "interferences": []
+    },
+    {
+      "key": "driverL_washer",
+      "poses": 16,
+      "common_tests": 20,
+      "distance_mm": 16.4,
+      "interferences": []
+    },
+    {
+      "key": "driverL_screw",
+      "poses": 20,
+      "common_tests": 123,
+      "distance_mm": 28.0,
+      "interferences": []
+    },
+    {
+      "key": "driverL",
+      "poses": 20,
+      "common_tests": 0,
+      "distance_mm": 12,
+      "interferences": []
+    },
+    {
+      "key": "driverL_spacers",
+      "poses": 16,
+      "common_tests": 0,
+      "distance_mm": 12,
+      "interferences": []
+    },
+    {
+      "key": "driverR_nut",
+      "poses": 16,
+      "common_tests": 20,
+      "distance_mm": 15.9,
+      "interferences": []
+    },
+    {
+      "key": "driverR_washer",
+      "poses": 16,
+      "common_tests": 20,
+      "distance_mm": 16.4,
+      "interferences": []
+    },
+    {
+      "key": "driverR_screw",
+      "poses": 20,
+      "common_tests": 123,
+      "distance_mm": 28.0,
+      "interferences": []
+    },
+    {
+      "key": "driverR",
+      "poses": 20,
+      "common_tests": 0,
+      "distance_mm": 12,
+      "interferences": []
+    },
+    {
+      "key": "driverR_spacers",
+      "poses": 16,
+      "common_tests": 0,
+      "distance_mm": 12,
+      "interferences": []
+    },
+    {
+      "key": "buck_nut",
+      "poses": 16,
+      "common_tests": 10,
+      "distance_mm": 15.9,
+      "interferences": []
+    },
+    {
+      "key": "buck_washer",
+      "poses": 16,
+      "common_tests": 10,
+      "distance_mm": 16.4,
+      "interferences": []
+    },
+    {
+      "key": "buck_screw",
+      "poses": 20,
+      "common_tests": 84,
+      "distance_mm": 28.0,
+      "interferences": []
+    },
+    {
+      "key": "buck",
+      "poses": 20,
+      "common_tests": 0,
+      "distance_mm": 12,
+      "interferences": []
+    },
+    {
+      "key": "buck_spacers",
+      "poses": 16,
+      "common_tests": 0,
+      "distance_mm": 12,
+      "interferences": []
+    },
+    {
+      "key": "short_posts",
+      "poses": 20,
+      "common_tests": 44,
+      "distance_mm": 45.0,
+      "interferences": []
+    },
+    {
+      "key": "imu_nut",
+      "poses": 16,
+      "common_tests": 10,
+      "distance_mm": 14.0,
+      "interferences": []
+    },
+    {
+      "key": "imu_washer",
+      "poses": 16,
+      "common_tests": 12,
+      "distance_mm": 14.0,
+      "interferences": []
+    },
+    {
+      "key": "imu_screw",
+      "poses": 20,
+      "common_tests": 68,
+      "distance_mm": 47.4,
+      "interferences": []
+    },
+    {
+      "key": "imu",
+      "poses": 20,
+      "common_tests": 22,
+      "distance_mm": 35.0,
+      "interferences": []
+    },
+    {
+      "key": "imu_spacers",
+      "poses": 16,
+      "common_tests": 18,
+      "distance_mm": 39.0,
+      "interferences": []
+    },
+    {
+      "key": "foot_nuts_L",
+      "poses": 16,
+      "common_tests": 48,
+      "distance_mm": 60.0,
+      "interferences": []
+    },
+    {
+      "key": "foot_washers_L",
+      "poses": 16,
+      "common_tests": 48,
+      "distance_mm": 60.5,
+      "interferences": []
+    },
+    {
+      "key": "foot_bolts_L",
+      "poses": 20,
+      "common_tests": 72,
+      "distance_mm": 52.0,
+      "interferences": []
+    },
+    {
+      "key": "nema_L",
+      "poses": 20,
+      "common_tests": 0,
+      "distance_mm": 61,
+      "interferences": []
+    },
+    {
+      "key": "motor_bolts_L",
+      "poses": 20,
+      "common_tests": 44,
+      "distance_mm": 26.0,
+      "interferences": []
+    },
+    {
+      "key": "mount_L",
+      "poses": 20,
+      "common_tests": 31,
+      "distance_mm": 74.0,
+      "interferences": []
+    },
+    {
+      "key": "foot_nuts_R",
+      "poses": 16,
+      "common_tests": 48,
+      "distance_mm": 60.0,
+      "interferences": []
+    },
+    {
+      "key": "foot_washers_R",
+      "poses": 16,
+      "common_tests": 48,
+      "distance_mm": 60.5,
+      "interferences": []
+    },
+    {
+      "key": "foot_bolts_R",
+      "poses": 20,
+      "common_tests": 72,
+      "distance_mm": 52.0,
+      "interferences": []
+    },
+    {
+      "key": "nema_R",
+      "poses": 20,
+      "common_tests": 0,
+      "distance_mm": 61,
+      "interferences": []
+    },
+    {
+      "key": "motor_bolts_R",
+      "poses": 20,
+      "common_tests": 44,
+      "distance_mm": 26.0,
+      "interferences": []
+    },
+    {
+      "key": "mount_R",
+      "poses": 20,
+      "common_tests": 31,
+      "distance_mm": 74.0,
+      "interferences": []
+    }
+  ]
+}

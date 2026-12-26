@@ -1,0 +1,87 @@
+{
+  "original": "Orbit17_frame.step",
+  "assembly": "Orbit17_Giu_vo.step",
+  "matching_frame_parts": 20,
+  "step_entity_hashes": {
+    "lowerDeck": {
+      "solid": "ca59c6d20975b87f8cf0651ed814dbf8c0ab79056646b20ca1e3be08da80e904",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "electronicsDeck": {
+      "solid": "71d5c26fcb61b87097d06eaf02c44acc5af63d7be9f592b1066b85c04b949ffa",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "batteryDeck": {
+      "solid": "03f1b987724a8f6397d8a7c2a2cb30a3be6352a31f19cbc4c62a3d897ec62a39",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "cover": {
+      "solid": "ea44e96b19df42526e5dc6b18de7f6bb6a749e9a2ad2d94b0d5283e33fa16059",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "faceplate": {
+      "solid": "7ee13a2efc6c8fd8e03a0c431cbe30aab97f130dc4622c22c480e17c5c4c410e",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "leftEye": {
+      "solid": "647cd04ecd0247e933ea57dfa8c04b08b480789ee39e5e5c032cabf581665f77",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "rightEye": {
+      "solid": "49bc709b08754bff6ba8acb165563cf23ca0b5cf844abf14d111b715348cf3fb",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "mountL": {
+      "solid": "da7f9f0e34fe340acd9042dedc6b32aadd6591df59a7cbabc7a1ad50eef30596",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "shortLF": {
+      "solid": "46281e3c76cb9591e0c5ec367f0a4195b8a8a03484e2fcbadecfcdd4e0bd1787",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "longLF": {
+      "solid": "f1a7fce50dbe2b867ac224652dd52b69d8c42b9ca2b8db7b23f7d564787cc27c",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "shortLB": {
+      "solid": "4457de746f3b0f83ab57f2209cc53ee9eb2189a7a728b09445bbdc91a7b69180",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "longLB": {
+      "solid": "a265fc299b6f1fa0ee89578ee86a43c367bc51c9e2c51678c239fbb0b8d10e54",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "mountR": {
+      "solid": "fe71eec9367dbdf058d09f468bf55cfe7c35efcad8b6e7f0b5c7eb230ad97507",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "shortRF": {
+      "solid": "aa4002a157b02a1a5de8b5a284471893a554b7abf85835b25a37c84f76efec63",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "longRF": {
+      "solid": "ddad64db3cbfc2c433f52a458417d5481e497175729188fa7c6b51085b0e8cd3",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "shortRB": {
+      "solid": "510b3a744db0e5b15c604ff71a8bba79fc374d8c4e5fc7723f27995046881b80",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "longRB": {
+      "solid": "44ce008ec8c807bc9df483805d24e9e92fd43fffcf058632b4f5a8239f8a02db",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "packStop": {
+      "solid": "f41f01f52ccfd81fec110b81c3ccb347098461a452997dcccd5530187e525146",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "railRgt": {
+      "solid": "82a95ceb2a7dfdf8588d45e8f415b5e68fbef15a5968d4ef895dcc2c3a8ecc47",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    },
+    "railLft": {
+      "solid": "0ad1a255c6c13038e59b7a1ed97ca6971abb6abed4fa2f746cb7f880b1db4994",
+      "placement": "e2daf47a20018263c1e80512fccf32b1646d688326647b2568645b563f795105"
+    }
+  }
+}

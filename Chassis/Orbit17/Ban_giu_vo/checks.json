@@ -1,0 +1,608 @@
+{
+  "collisions": [],
+  "fasteners": {
+    "Vít đầu thấp đen M3 × 100": 4,
+    "Long đen M3 · Ø7 × 0,5": 28,
+    "Tán M3 · 5,5 × 2,4": 30,
+    "Vít lục giác trụ M3 × 12": 8,
+    "Vít lục giác trụ M3 × 8": 8,
+    "Vít đầu thấp đen M3 × 40": 2,
+    "Cữ cách điện M3 × 4": 2,
+    "Vít lục giác trụ M3 × 14": 2,
+    "Cữ cách điện M3 × 6": 14,
+    "Vít lục giác trụ M3 × 16": 14,
+    "Dây rút bản 4 mm": 2
+  },
+  "cable_routes": [
+    {
+      "name": "Cable_NEMA_L",
+      "title": "Bó động cơ trái",
+      "ends": "NEMA 17 → A4988 trái",
+      "length_mm": 154.9,
+      "diameter_mm": 4.2,
+      "bends_mm": [
+        8,
+        10,
+        10,
+        6.7,
+        6.7
+      ],
+      "points_mm": [
+        [
+          -11,
+          8,
+          0
+        ],
+        [
+          -11,
+          19,
+          0
+        ],
+        [
+          -11,
+          19,
+          48
+        ],
+        [
+          -54,
+          19,
+          48
+        ],
+        [
+          -54,
+          19,
+          93
+        ],
+        [
+          -41,
+          13,
+          93
+        ],
+        [
+          -41,
+          13,
+          81.6
+        ]
+      ]
+    },
+    {
+      "name": "Cable_STEP_L",
+      "title": "STEP trái · GPIO 25",
+      "ends": "ESP32 → A4988 trái",
+      "length_mm": 38.6,
+      "diameter_mm": 1.65,
+      "bends_mm": [
+        6,
+        6
+      ],
+      "points_mm": [
+        [
+          -11,
+          -18,
+          80.6
+        ],
+        [
+          -11,
+          -18,
+          91
+        ],
+        [
+          -11,
+          5,
+          91
+        ],
+        [
+          -11,
+          5,
+          80.6
+        ]
+      ]
+    },
+    {
+      "name": "Cable_DIR_L",
+      "title": "DIR trái · GPIO 26",
+      "ends": "ESP32 → A4988 trái",
+      "length_mm": 38.6,
+      "diameter_mm": 1.65,
+      "bends_mm": [
+        6,
+        6
+      ],
+      "points_mm": [
+        [
+          -14,
+          -18,
+          80.6
+        ],
+        [
+          -14,
+          -18,
+          91
+        ],
+        [
+          -14,
+          5,
+          91
+        ],
+        [
+          -14,
+          5,
+          80.6
+        ]
+      ]
+    },
+    {
+      "name": "Cable_NEMA_R",
+      "title": "Bó động cơ phải",
+      "ends": "NEMA 17 → A4988 phải",
+      "length_mm": 154.9,
+      "diameter_mm": 4.2,
+      "bends_mm": [
+        8,
+        10,
+        10,
+        6.7,
+        6.7
+      ],
+      "points_mm": [
+        [
+          11,
+          8,
+          0
+        ],
+        [
+          11,
+          19,
+          0
+        ],
+        [
+          11,
+          19,
+          48
+        ],
+        [
+          54,
+          19,
+          48
+        ],
+        [
+          54,
+          19,
+          93
+        ],
+        [
+          41,
+          13,
+          93
+        ],
+        [
+          41,
+          13,
+          81.6
+        ]
+      ]
+    },
+    {
+      "name": "Cable_STEP_R",
+      "title": "STEP phải · GPIO 32",
+      "ends": "ESP32 → A4988 phải",
+      "length_mm": 38.6,
+      "diameter_mm": 1.65,
+      "bends_mm": [
+        6,
+        6
+      ],
+      "points_mm": [
+        [
+          11,
+          -18,
+          80.6
+        ],
+        [
+          11,
+          -18,
+          91
+        ],
+        [
+          11,
+          5,
+          91
+        ],
+        [
+          11,
+          5,
+          80.6
+        ]
+      ]
+    },
+    {
+      "name": "Cable_DIR_R",
+      "title": "DIR phải · GPIO 33",
+      "ends": "ESP32 → A4988 phải",
+      "length_mm": 38.6,
+      "diameter_mm": 1.65,
+      "bends_mm": [
+        6,
+        6
+      ],
+      "points_mm": [
+        [
+          14,
+          -18,
+          80.6
+        ],
+        [
+          14,
+          -18,
+          91
+        ],
+        [
+          14,
+          5,
+          91
+        ],
+        [
+          14,
+          5,
+          80.6
+        ]
+      ]
+    },
+    {
+      "name": "Cable_I2C",
+      "title": "Bó I²C · SDA 21 / SCL 19",
+      "ends": "GY-521 → ESP32",
+      "length_mm": 67.2,
+      "diameter_mm": 3.1,
+      "bends_mm": [
+        5.4,
+        5.4
+      ],
+      "points_mm": [
+        [
+          0,
+          5,
+          44.6
+        ],
+        [
+          0,
+          5,
+          87
+        ],
+        [
+          0,
+          -18,
+          87
+        ],
+        [
+          0,
+          -18,
+          80.6
+        ]
+      ]
+    },
+    {
+      "name": "Cable_Pack_Switch",
+      "title": "Khay pin → công tắc",
+      "ends": "Khe sau khay → mặt sau công tắc",
+      "length_mm": 114.5,
+      "diameter_mm": 2.2,
+      "bends_mm": [
+        3.9,
+        9
+      ],
+      "points_mm": [
+        [
+          -4,
+          30.5,
+          136
+        ],
+        [
+          -4,
+          35,
+          136
+        ],
+        [
+          -4,
+          35,
+          110
+        ],
+        [
+          -4,
+          -54.5,
+          110
+        ]
+      ]
+    },
+    {
+      "name": "Cable_Switch_Node",
+      "title": "Công tắc → giắc",
+      "ends": "Công tắc → giắc trên vỏ",
+      "length_mm": 102.5,
+      "diameter_mm": 2.2,
+      "bends_mm": [],
+      "points_mm": [
+        [
+          0,
+          -54.5,
+          114
+        ],
+        [
+          0,
+          48,
+          114
+        ]
+      ]
+    },
+    {
+      "name": "Cable_Pack_Node",
+      "title": "Khay pin → giắc",
+      "ends": "Khe sau khay → giắc trên vỏ",
+      "length_mm": 34.8,
+      "diameter_mm": 2.2,
+      "bends_mm": [
+        3.9,
+        7
+      ],
+      "points_mm": [
+        [
+          4,
+          30.5,
+          136
+        ],
+        [
+          4,
+          35,
+          136
+        ],
+        [
+          4,
+          35,
+          114
+        ],
+        [
+          4,
+          48,
+          114
+        ]
+      ]
+    },
+    {
+      "name": "Cable_Service",
+      "title": "Bó nguồn tháo vỏ",
+      "ends": "Giắc tháo rời → vùng chia dây",
+      "length_mm": 137.8,
+      "diameter_mm": 3.6,
+      "bends_mm": [
+        7,
+        9,
+        9,
+        9
+      ],
+      "points_mm": [
+        [
+          2,
+          68,
+          114
+        ],
+        [
+          2,
+          80,
+          114
+        ],
+        [
+          -37,
+          80,
+          114
+        ],
+        [
+          -37,
+          45,
+          104
+        ],
+        [
+          2,
+          45,
+          104
+        ],
+        [
+          2,
+          45,
+          78
+        ]
+      ]
+    },
+    {
+      "name": "Cable_DriverSupply_L",
+      "title": "Bó nguồn driver trái",
+      "ends": "Điểm gom → A4988 trái",
+      "length_mm": 30.9,
+      "diameter_mm": 3.3,
+      "bends_mm": [
+        5.6,
+        5.6
+      ],
+      "points_mm": [
+        [
+          -7.8,
+          40.5,
+          78
+        ],
+        [
+          -7.8,
+          40.5,
+          89
+        ],
+        [
+          -13,
+          24,
+          89
+        ],
+        [
+          -13,
+          24,
+          81.6
+        ]
+      ]
+    },
+    {
+      "name": "Cable_DriverSupply_R",
+      "title": "Bó nguồn driver phải",
+      "ends": "Điểm gom → A4988 phải",
+      "length_mm": 30.9,
+      "diameter_mm": 3.3,
+      "bends_mm": [
+        5.6,
+        5.6
+      ],
+      "points_mm": [
+        [
+          7.8,
+          40.5,
+          78
+        ],
+        [
+          7.8,
+          40.5,
+          89
+        ],
+        [
+          13,
+          24,
+          89
+        ],
+        [
+          13,
+          24,
+          81.6
+        ]
+      ]
+    },
+    {
+      "name": "Cable_RegIn",
+      "title": "Bó vào hạ áp",
+      "ends": "Điểm gom → LM2596",
+      "length_mm": 44.9,
+      "diameter_mm": 3.3,
+      "bends_mm": [
+        6,
+        6
+      ],
+      "points_mm": [
+        [
+          -5,
+          44,
+          78
+        ],
+        [
+          -5,
+          44,
+          97
+        ],
+        [
+          -12,
+          58,
+          97
+        ],
+        [
+          -12,
+          58,
+          81.6
+        ]
+      ]
+    },
+    {
+      "name": "Cable_RegOut",
+      "title": "Bó nguồn ESP32",
+      "ends": "LM2596 → đế ESP32",
+      "length_mm": 173.8,
+      "diameter_mm": 3.2,
+      "bends_mm": [
+        7,
+        7,
+        7,
+        7
+      ],
+      "points_mm": [
+        [
+          12,
+          60,
+          81.6
+        ],
+        [
+          12,
+          60,
+          103
+        ],
+        [
+          40,
+          60,
+          103
+        ],
+        [
+          40,
+          -36,
+          103
+        ],
+        [
+          22,
+          -36,
+          103
+        ],
+        [
+          22,
+          -36,
+          80.6
+        ]
+      ]
+    }
+  ],
+  "frame_solids": 20,
+  "hardware_solids": 112,
+  "caution": "Routing concept only. Cable OD and connector locations assumed. Nominal M3 bodies without helical threads.",
+  "solids": 233,
+  "solid_pairs": 27028,
+  "volume_mm3": 1159942.70083,
+  "min_ground_mm": {
+    "-25": [
+      9.0732,
+      "mountL"
+    ],
+    "0": [
+      18.0,
+      "mountL"
+    ],
+    "25": [
+      9.0732,
+      "mountL"
+    ]
+  },
+  "assembly_groups": {
+    "body": 6,
+    "frame": 14,
+    "parts": 50,
+    "wheel": 32,
+    "hardware": 112,
+    "ties": 4,
+    "wire": 15
+  },
+  "STEP": {
+    "solids": 233,
+    "valid": true,
+    "volume_mm3": 1159942.708,
+    "bounds_mm": [
+      [
+        -96.99,
+        -92.8,
+        -39.91277
+      ],
+      [
+        96.99,
+        88.5,
+        155.7
+      ]
+    ],
+    "integrated_mm3": 1159942.6885670277,
+    "export_delta_mm3": 7.238704711198807e-07
+  }
+}

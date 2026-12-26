@@ -1,6 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../services/api_service.dart';
-import '../services/mqtt_service.dart';
 import 'device_selection_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -14,7 +16,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   final _emailController = TextEditingController();
-  final _serverController = TextEditingController();
+  final _api = ApiService();
 
   bool _isLoading = false;
   bool _isLoginMode = true;
@@ -22,8 +24,14 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    final api = ApiService();
-    _serverController.text = api.serverHost;
+    _api.addListener(_handleApiChanged);
+    if (!_api.hasDiscoveredServer && !_api.isDiscovering) {
+      unawaited(_api.discoverBackend(forceRefresh: true));
+    }
+  }
+
+  Future<void> _refreshDiscovery() async {
+    await _api.discoverBackend(forceRefresh: true);
   }
 
   Future<void> _submit() async {
@@ -31,81 +39,64 @@ class _LoginScreenState extends State<LoginScreen> {
       _isLoading = true;
     });
 
-    final api = ApiService();
-    final mqtt = MqttService();
-    bool success = false;
+    final success = _isLoginMode
+        ? await _api.login(
+            _usernameController.text.trim(),
+            _passwordController.text.trim(),
+          )
+        : await _api.registerUser(
+            _emailController.text.trim(),
+            _usernameController.text.trim(),
+            _passwordController.text.trim(),
+          );
 
-    try {
-      await api.updateServerConfig(_serverController.text.trim());
-      await mqtt.updateBrokerConfig(
-        _serverController.text.trim(),
-        nextPort: mqtt.port,
-      );
-    } on FormatException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message.toString())),
-        );
-      }
-      setState(() {
-        _isLoading = false;
-      });
-      return;
-    }
-
-    if (_isLoginMode) {
-      success = await api.login(
-        _usernameController.text.trim(),
-        _passwordController.text.trim(),
-      );
-    } else {
-      success = await api.registerUser(
-        _emailController.text.trim(),
-        _usernameController.text.trim(),
-        _passwordController.text.trim(),
-      );
-    }
+    if (!mounted) return;
 
     setState(() {
       _isLoading = false;
     });
 
+    if (success) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const DeviceSelectionScreen()),
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _api.lastError ??
+              (_isLoginMode ? 'Login failed' : 'Registration failed'),
+        ),
+      ),
+    );
+  }
+
+  void _handleApiChanged() {
     if (mounted) {
-      if (success) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const DeviceSelectionScreen()),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              api.lastError ??
-                  (_isLoginMode ? 'Login failed' : 'Registration failed'),
-            ),
-          ),
-        );
-      }
+      setState(() {});
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final api = ApiService();
-
     return Scaffold(
       appBar: AppBar(title: Text(_isLoginMode ? 'Login' : 'Register')),
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 400),
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.rocket_launch, size: 80, color: Colors.blueAccent),
+                const Icon(
+                  Icons.smart_toy,
+                  size: 80,
+                  color: Colors.blueAccent,
+                ),
                 const SizedBox(height: 32),
-                
                 if (!_isLoginMode) ...[
                   TextField(
                     controller: _emailController,
@@ -117,7 +108,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-                
                 TextField(
                   controller: _usernameController,
                   decoration: const InputDecoration(
@@ -126,7 +116,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                
                 TextField(
                   controller: _passwordController,
                   decoration: const InputDecoration(
@@ -136,34 +125,58 @@ class _LoginScreenState extends State<LoginScreen> {
                   obscureText: true,
                 ),
                 const SizedBox(height: 16),
-
-                TextField(
-                  controller: _serverController,
-                  decoration: const InputDecoration(
-                    labelText: 'Server IP / Host',
-                    border: OutlineInputBorder(),
-                    helperText: 'Example: 10.235.155.125 or 10.0.2.2',
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.blueGrey.shade200),
+                    borderRadius: BorderRadius.circular(12),
+                    color: Colors.blueGrey.shade50,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.wifi_tethering),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'robot_backend discovery',
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _api.isDiscovering
+                            ? 'Searching for robot_backend on your current network...'
+                            : _api.hasDiscoveredServer
+                            ? 'Discovered server: ${_api.discoveredEndpointLabel}\nMQTT port: ${_api.mqttPort}'
+                            : 'robot_backend has not been found yet. Keep the phone and server on the same Wi-Fi, then rescan.',
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _api.isDiscovering ? null : _refreshDiscovery,
+                        icon: const Icon(Icons.radar),
+                        label: Text(
+                          _api.isDiscovering ? 'Searching...' : 'Rescan Network',
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 24),
-
-                Text(
-                  'Saved API: ${api.baseUrl}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 12),
-                
                 ElevatedButton(
-                  onPressed: _isLoading ? null : _submit,
+                  onPressed: _isLoading || _api.isDiscovering ? null : _submit,
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                   ),
-                  child: _isLoading 
+                  child: _isLoading
                       ? const CircularProgressIndicator()
                       : Text(_isLoginMode ? 'Login' : 'Register'),
                 ),
-                
                 const SizedBox(height: 16),
                 TextButton(
                   onPressed: () {
@@ -171,9 +184,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       _isLoginMode = !_isLoginMode;
                     });
                   },
-                  child: Text(_isLoginMode 
-                    ? 'Don\'t have an account? Register' 
-                    : 'Already have an account? Login'),
+                  child: Text(
+                    _isLoginMode
+                        ? 'Do not have an account? Register'
+                        : 'Already have an account? Login',
+                  ),
                 ),
               ],
             ),
@@ -185,10 +200,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    _api.removeListener(_handleApiChanged);
     _usernameController.dispose();
     _passwordController.dispose();
     _emailController.dispose();
-    _serverController.dispose();
     super.dispose();
   }
 }

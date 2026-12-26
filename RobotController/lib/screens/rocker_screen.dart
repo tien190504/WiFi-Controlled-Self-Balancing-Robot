@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
-import '../services/mqtt_service.dart';
-import '../widgets/joystick_view.dart';
-import '../widgets/gauge_view.dart';
 
-/// Rocker control mode: joystick left, gauges + sensor data center.
+import '../services/mqtt_service.dart';
+import '../services/robot_control_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/gauge_view.dart';
+import '../widgets/joystick_view.dart';
+
 class RockerScreen extends StatelessWidget {
   const RockerScreen({super.key});
 
@@ -14,45 +15,74 @@ class RockerScreen extends StatelessWidget {
       listenable: MqttService(),
       builder: (context, _) {
         final mqtt = MqttService();
-        return Row(
-          children: [
-            // Left: Joystick
-            Expanded(
-              flex: 42,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: JoystickView(
-                  onMove: (speed, turn) {
-                    mqtt.publish(mqtt.topicControlMove, {
-                      'speed': (speed * 100).roundToDouble() / 100,
-                      'turn': (turn * 100).roundToDouble() / 100,
-                    });
-                  },
-                ),
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxHeight < 520;
+            final controlHeight = compact ? 260.0 : 340.0;
+            final gaugeHeight = compact ? 180.0 : 240.0;
+            final padding = compact ? 12.0 : 16.0;
+
+            return SingleChildScrollView(
+              padding: EdgeInsets.symmetric(vertical: compact ? 8 : 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 42,
+                    child: Padding(
+                      padding: EdgeInsets.all(padding),
+                      child: SizedBox(
+                        height: controlHeight,
+                        child: JoystickView(
+                          onMove: (speed, turn) {
+                            RobotControlService().sendMovement(
+                              speed: speed,
+                              turn: turn,
+                              mode: 'rocker',
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 58,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(0, padding, padding, padding),
+                      child: _buildDataPanel(
+                        mqtt,
+                        compact: compact,
+                        gaugeHeight: gaugeHeight,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            // Center: Data display
-            Expanded(flex: 58, child: _buildDataPanel(mqtt)),
-          ],
+            );
+          },
         );
       },
     );
   }
 
-  Widget _buildDataPanel(MqttService mqtt) {
+  Widget _buildDataPanel(
+    MqttService mqtt, {
+    required bool compact,
+    required double gaugeHeight,
+  }) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        // Gauges
-        Expanded(
-          flex: 5,
+        SizedBox(
+          height: gaugeHeight,
           child: Row(
             children: [
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.all(4),
+                  padding: EdgeInsets.all(compact ? 2 : 4),
                   child: GaugeView(
                     label: 'ANGLE',
-                    unit: '°',
+                    unit: 'deg',
                     minValue: -45,
                     maxValue: 45,
                     value: mqtt.angle,
@@ -61,7 +91,7 @@ class RockerScreen extends StatelessWidget {
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.all(4),
+                  padding: EdgeInsets.all(compact ? 2 : 4),
                   child: GaugeView(
                     label: 'SPEED',
                     unit: '%',
@@ -74,45 +104,50 @@ class RockerScreen extends StatelessWidget {
             ],
           ),
         ),
-        // Sensor readout
-        Expanded(
-          flex: 3,
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'X: ${mqtt.sensorX.toStringAsFixed(1)}°',
-                  style: AppTextStyles.dataValue(),
-                ),
-                Text(
-                  'Y: ${mqtt.sensorY.toStringAsFixed(1)}°',
-                  style: AppTextStyles.dataValue(),
-                ),
-                Text(
-                  'Z: ${mqtt.sensorZ.toStringAsFixed(1)}°',
-                  style: AppTextStyles.dataValue(),
-                ),
-              ],
-            ),
+        const SizedBox(height: 12),
+        Container(
+          width: double.infinity,
+          margin: EdgeInsets.symmetric(horizontal: compact ? 10 : 16),
+          padding: EdgeInsets.all(compact ? 10 : 12),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'X: ${mqtt.sensorX.toStringAsFixed(1)} deg',
+                style: AppTextStyles.dataValue(),
+              ),
+              Text(
+                'Y: ${mqtt.sensorY.toStringAsFixed(1)} deg',
+                style: AppTextStyles.dataValue(),
+              ),
+              Text(
+                'Z: ${mqtt.sensorZ.toStringAsFixed(1)} deg',
+                style: AppTextStyles.dataValue(),
+              ),
+            ],
           ),
         ),
-        // Connection badge
-        Expanded(
-          flex: 1,
-          child: Center(
-            child: Text(
-              mqtt.isConnected ? '● CONNECTED' : '● DISCONNECTED',
-              style: TextStyle(
-                color: mqtt.isConnected ? AppColors.success : AppColors.danger,
-                fontSize: 13,
-              ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16),
+          child: Text(
+            !mqtt.isConnected
+                ? 'APP MQTT OFFLINE'
+                : mqtt.isRobotConnected
+                ? 'ROBOT ONLINE'
+                : 'APP LINK OK / ROBOT OFFLINE',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: !mqtt.isConnected
+                  ? AppColors.danger
+                  : mqtt.isRobotConnected
+                  ? AppColors.success
+                  : AppColors.secondaryAccent,
+              fontSize: compact ? 12 : 13,
             ),
           ),
         ),

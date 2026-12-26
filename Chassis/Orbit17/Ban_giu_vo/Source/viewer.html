@@ -1,0 +1,112 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit 17 · Bản lắp vít và dây</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#172f3f;font:14px/1.45 "Segoe UI",Arial,sans-serif;background:white}main{height:100dvh;display:grid;grid-template-columns:1fr 342px}section{min-width:0;min-height:0;position:relative;background:radial-gradient(ellipse at 47% 40%,#fff 0%,#deeaef 87%)}canvas{width:100%;height:100%;touch-action:none;display:block;cursor:grab}canvas:active{cursor:grabbing}aside{overflow:auto;padding:26px 24px;border-left:1px solid #cddbe0}header{position:absolute;top:22px;left:24px;pointer-events:none}header strong{font-size:15px;letter-spacing:2px;color:#127369}header span{color:#475f71;margin-left:14px;font-size:13px}.row{display:flex;align-items:center;justify-content:space-between;gap:8px}.k{font-size:11px;letter-spacing:1.35px;color:#57707e;font-weight:700;text-transform:uppercase;margin:21px 0 10px}h1{margin:0;font-size:24px;line-height:1.2;letter-spacing:-.6px}button,select{border:1px solid #cedce2;color:#243c47;background:#fff;font:inherit;border-radius:8px;cursor:pointer;padding:8px}button:hover,select:hover{border-color:#008776}button.on{color:white;background:#0b6865;border-color:#0b6865}.grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}small,p{font-size:13px;color:#516b79;margin:7px 0}button#reset{color:#09685c;background:none;border:0;padding-right:0;font-size:13px}label{display:flex;align-items:center;gap:6px;min-height:29px}input{accent-color:#0b736f;width:16px;height:16px}select{width:100%}.checks{gap:0 5px}#info{background:#f1f6f7;border-radius:9px;padding:12px;margin-top:9px;line-height:1.5;font-size:13px}#info b{display:block}#info i{display:inline-block;width:12px;height:12px;vertical-align:middle;border-radius:3px;margin-right:7px}#info code{font-size:12px;color:#526878}#info p{margin:4px 0}.camera{position:absolute;bottom:24px;display:flex;gap:4px;left:50%;transform:translateX(-50%);padding:4px;border-radius:11px;background:#fff;box-shadow:0 4px 18px #28435220}.camera button{border:0;white-space:nowrap;padding:6px 12px;font-size:13px}.note{border-top:1px solid #dce6eb;padding-top:13px;margin-top:17px}#error{position:absolute;top:40%;left:8%;font-size:16px;max-width:80%}#count{font-weight:500}#hint{position:absolute;right:22px;top:24px;color:#597383;font-size:12px;pointer-events:none}#info .tag{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}#info span{margin-right:10px}#info .num{font-size:19px;color:#0b6865;font-weight:600;letter-spacing:-.4px}
+@media(max-width:980px){#hint{display:none}}@media(max-width:770px){main{height:auto;display:block}section{height:55dvh;min-height:345px}aside{padding:18px 20px}.camera{bottom:8px;gap:0}.camera button{padding:5px 9px}header{top:10px;left:13px}header span{font-size:11px}.k{margin:16px 0 7px}h1{font-size:21px}}
+</style>
+<main><section><canvas aria-label="Mô hình lắp ráp tương tác"></canvas>
+<header><strong>ORBIT 17</strong><span>V2.1 &nbsp; / &nbsp; <b id="count">233 khối</b></span></header>
+<div id="hint">Kéo xoay &nbsp; · &nbsp; Cuộn phóng to &nbsp; · &nbsp; Shift + kéo di chuyển</div>
+<nav class="camera"><button class="on">Phối cảnh</button><button>Trước</button><button>Bên</button><button>Trên</button><button>Dưới</button></nav>
+<div id="error"></div></section><aside>
+<div class="row"><h1>Bản lắp cơ khí</h1><button id="reset">Đặt lại</button></div>
+<p>20 chi tiết in · 112 phụ kiện M3 · 15 tuyến dây</p>
+<div class="k">Chế độ xem</div>
+<div class="grid" id="modes"><button>Ẩn vỏ</button><button class="on">Nguyên bộ</button><button>Dây nối</button><button>Ốc vít</button><button style="grid-column:1/-1">Nhấc vỏ 78 mm · Tháo giắc</button></div>
+<div class="k">Nhóm chi tiết</div>
+<div class="grid checks">
+<label><input type="checkbox" id="body" checked>Vỏ và nắp</label><label><input type="checkbox" id="wheel" checked>Bánh xe</label>
+<label><input type="checkbox" id="frame" checked>Khung, trụ</label><label><input type="checkbox" id="parts" checked>Linh kiện</label>
+<label><input type="checkbox" id="hardware" checked>Phụ kiện M3</label><label><input type="checkbox" id="ties" checked>Dây rút</label>
+<label><input type="checkbox" id="wire" checked>Dây nối</label><label><input type="checkbox" id="upper" checked>Tầng trên</label>
+</div>
+<div class="k">Xem đường đi dây</div>
+<select id="route" aria-label="Tuyến dây"><option value="">Tất cả 15 tuyến</option></select>
+<div id="info"></div>
+<div class="k">Lọc chi tiết M3</div>
+<select id="fast" aria-label="Phụ kiện"><option value="">Tất cả 112 chi tiết</option><option value="Screw_">38 vít M3</option><option value="Screw_M3x100_">4 vít thân đầu thấp</option><option value="Screw_M3x40_">2 vít nắp đầu thấp</option><option value="Nut_">30 tán lục giác</option><option value="Washer_">28 long đen</option><option value="Spacer_">16 cữ cách điện</option></select>
+<p class="note">Vị trí giắc và điểm gom nguồn là giả định cơ khí. Màu dây để nhận diện tuyến. Chiều dài đo theo tâm mô hình, chưa bù phần đấu nối và độ chùng.</p>
+</aside></main><script>
+const $=id=>document.getElementById(id),canvas=document.querySelector("canvas"),gl=canvas.getContext("webgl2",{antialias:true,alpha:true,preserveDrawingBuffer:true});
+if(!gl){$("error").textContent="Cần trình duyệt có WebGL 2. Có thể mở tệp STEP trong phần mềm CAD.";throw Error("WebGL2")}
+const meta=GROUPS_HERE, lift=OPEN_HERE, service=SERVICE_HERE;
+const bin=Uint8Array.from(atob("DATA_HERE"),c=>c.charCodeAt(0)),dv=new DataView(bin.buffer),len=dv.getUint32(12,true),model=JSON.parse(new TextDecoder().decode(bin.subarray(20,20+len)));
+function read(i){let a=model.accessors[i],v=model.bufferViews[a.bufferView],n=28+len+(v.byteOffset||0)+(a.byteOffset||0);return new ({5121:Uint8Array,5125:Uint32Array,5126:Float32Array})[a.componentType](bin.buffer,n,a.count*({VEC3:3,VEC4:4,SCALAR:1})[a.type])}
+const program=gl.createProgram();
+function shader(type,s){const sh=gl.createShader(type);gl.shaderSource(sh,'#version 300 es\n'+s);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));gl.attachShader(program,sh)}
+shader(gl.VERTEX_SHADER,`layout(location=0) in vec3 pos;
+uniform vec3 pan, rightV, upV, dirV, scaleV;
+out vec3 v;
+void main(){ vec3 p=pos+pan;v=vec3(dot(p,rightV),dot(p,upV),dot(p,dirV));gl_Position=vec4(v*scaleV,1.);}`);
+shader(gl.FRAGMENT_SHADER,`precision highp float; in vec3 v;uniform vec3 col;uniform float ghost;out vec4 outColor;
+void main(){vec3 n=normalize(cross(dFdx(v),dFdy(v)));float key=max(0.,dot(n,normalize(vec3(-.5,.85,.62))));float rim=pow(1.-abs(n.z),3.);vec3 c=col*(.74+.47*key+.095*n.y)+vec3(.02,.035,.047)*(.3+rim)+vec3(.05)*pow(key,8.);outColor=vec4(mix(c,vec3(.89,.92,.94),ghost),1.);}`);
+gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
+let loc={};function u(n,v){gl.uniform3fv(loc[n]??(loc[n]=gl.getUniformLocation(program,n)),v)}
+let meshes=model.meshes.map((mesh,i)=>{let p=mesh.primitives[0],v=read(p.attributes.POSITION),ix=read(p.indices),color=read(p.attributes.COLOR_0);let vao=gl.createVertexArray();gl.bindVertexArray(vao);for(let [kind,arr] of [[gl.ARRAY_BUFFER,v],[gl.ELEMENT_ARRAY_BUFFER,ix]]){gl.bindBuffer(kind,gl.createBuffer());gl.bufferData(kind,arr,gl.STATIC_DRAW)}
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+let name=mesh.name;return {name,vao,n:ix.length,col:Array.from(color.slice(0,3)).map(x=>x/255),...meta[name]}});
+const cameras=[...document.querySelectorAll('nav button')],buttons=[...document.querySelectorAll('#modes button')],checks=[...document.querySelectorAll('.checks input')],lens=gl.getUniformLocation(program,"ghost");
+let az=31*Math.PI/180,el=20*Math.PI/180,zoom=1,dX=0,dY=0,mode=1,raised=false;
+let sv=gl.createVertexArray();gl.bindVertexArray(sv);
+for(let [kind,arr] of [[gl.ARRAY_BUFFER,new Float32Array(service.position)],[gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(service.faces)]]){
+gl.bindBuffer(kind,gl.createBuffer());gl.bufferData(kind,arr,gl.STATIC_DRAW)}
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+function rgb(text){return text.slice(1).match(/../g).map(h=>parseInt(h,16)/255)}
+const route=$('route'),fast=$('fast');
+for(let m of meshes)if(m.group==='wire')route.add(new Option(m.title,m.name));
+function mark(group,index){group.forEach((b,i)=>b.classList.toggle('on',i===index))}
+function fmt(f){return f.toLocaleString('vi-VN',{maximumFractionDigits:2})}
+function message(){
+  let v=meta[route.value],info=$('info');
+  if(v){
+    info.innerHTML='<b><i style="background:'+v.trace+'"></i>'+v.title+'</b><p>'+v.ends+'</p><span class="num">'+fmt(v.length)+' mm</span><span>Ø '+fmt(v.od)+' mm</span><br><code>'+route.value+'</code>';
+  }else if(raised){info.innerHTML='<b>Vỏ nâng 78 mm, giắc lùi 4 mm.</b><p>Tháo bốn vít thân trước. Chọn bó nguồn tháo vỏ để quan sát đoạn dây chừa 137,8 mm tính từ giắc đến điểm gom.</p>'}else{info.innerHTML='<b>Chọn tuyến để xem riêng từng dây.</b><p>Chiều dài và đường kính bao tính theo mm.</p><span><i style="background:#237be2"></i>Động cơ trái</span><span><i style="background:#9253f1"></i>Phải</span><br><span><i style="background:#0fb4a2"></i>I²C</span><span><i style="background:#f1ab0b"></i>STEP</span><span><i style="background:#f47621"></i>DIR</span>'}
+}
+function draw(){
+ const W=canvas.width,H=canvas.height;if(!H||!W)return;
+ const a=Math.cos(az),b=Math.sin(az),c=Math.cos(el),d=Math.sin(el),s=zoom*2*Math.min(W,H)/(raised?385:290);
+ gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ u('rightV',[a,b,0]);u('upV',[-b*d,a*d,c]);u('dirV',[b*c,-a*c,d]);u('scaleV',[s/W,s/H,-.002]);
+ let origin=[a*dX-b*d*dY,b*dX+a*d*dY,-(raised?97:53)+c*dY];
+ let mains=[],muted=[];
+ for(let m of meshes){
+   if(raised&&(lift.removed.includes(m.name)||/^(Nut|Washer)_Rod_/.test(m.name)))continue;
+   if(!$(m.group).checked || (m.level===3&&!$('upper').checked))continue;
+   if(m.group==='hardware'&&fast.value&&!m.name.startsWith(fast.value))continue;
+   if(m.group==='wire'&&route.value&&m.name!==route.value)continue;
+   let focus=route.value?'wire':fast.value?'hardware':mode===2?'wire':mode===3?'hardware':'';
+   if(focus&&m.group!==focus)muted.push(m);else mains.push(m)
+ }
+ $('count').textContent=(muted.length+mains.length)+' / 233 khối';
+ function pass(ms,fade){gl.uniform1f(lens,fade);for(let m of ms){
+    let flex=raised&&m.name==='Cable_Service',pos=[...origin];
+    if(raised&&lift.lifted.includes(m.name)){pos[2]+=78;if(m.name==='Plug_free')pos[1]+=4}
+    u('pan',pos);u('col',m.trace&&(mode!==1||route.value)?rgb(m.trace):m.col);
+    gl.bindVertexArray(flex?sv:m.vao);gl.drawElements(gl.TRIANGLES,flex?service.faces.length:m.n,gl.UNSIGNED_INT,0)}}
+ if(muted.length) {pass(muted,.77);gl.clear(gl.DEPTH_BUFFER_BIT)}
+ pass(mains,0);
+}
+function camera(i){[az,el]=[[31*Math.PI/180,20*Math.PI/180],[0,0],[Math.PI/2,0],[0,Math.PI/2],[0,-Math.PI/2]][i];dX=dY=0;zoom=1;mark(cameras,i);draw()}
+function preset(i){
+  raised=i===4;mode=i;mark(buttons,i);route.value='';fast.value='';
+  let visible=[['frame','hardware','parts','ties','wire','upper'],checks.map(c=>c.id),['frame','parts','wire','upper'],['hardware','frame','upper'],checks.map(c=>c.id)][i];
+  for(const box of checks)box.checked=visible.includes(box.id);
+  message();if(i===4){az=2.65;el=.14;dX=dY=0;zoom=1;mark(cameras,-1);draw()}else camera(0)
+}
+buttons.forEach((b,i)=>b.onclick=()=>preset(i));buttons[1].style.order=-1;
+cameras.forEach((b,i)=>b.onclick=()=>camera(i));
+route.onchange=()=>{if(route.value){$('wire').checked=true;fast.value='';mode=2;mark(buttons,raised?4:2)}message();draw()};
+fast.onchange=()=>{if(fast.value){$('hardware').checked=true;$('upper').checked=true;route.value='';mode=3;mark(buttons,raised?4:3)}message();draw()};
+for(let box of checks)box.onchange=()=>{if(!$('wire').checked){route.value='';if(mode===2)mode=-1}if(!$('hardware').checked){fast.value='';if(mode===3)mode=-1}mark(buttons,-1);message();draw()};
+$('reset').onclick=()=>{preset(1);camera(0)};
+let drag=null;
+canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{if(!drag)return;let dx=e.clientX-drag[0],dy=e.clientY-drag[1];
+ if(e.shiftKey){let scale=290/(zoom*Math.min(canvas.clientWidth,canvas.clientHeight));dX+=dx*scale;dY-=dy*scale}
+ else{az-=dx*.009;el=Math.max(-1.57,Math.min(1.57,el+dy*.009));mark(cameras,-1)}
+ drag=[e.clientX,e.clientY];draw()};
+canvas.onlostpointercapture=()=>drag=null;
+canvas.onwheel=e=>{e.preventDefault();zoom=Math.min(6,Math.max(.38,zoom*Math.exp(-e.deltaY*.0011)));draw()};
+canvas.ondblclick=()=>camera(0);message();
+new ResizeObserver(()=>{let r=Math.min(2,devicePixelRatio);canvas.width=canvas.clientWidth*r;canvas.height=canvas.clientHeight*r;draw()}).observe(canvas);
+</script></html>

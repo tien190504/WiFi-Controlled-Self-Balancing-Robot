@@ -1,0 +1,12 @@
+﻿Phụ kiện,Số lượng,Tên khối STEP
+Cữ cách điện M3 × 4,2,Spacer_imu_1 | Spacer_imu_2
+Cữ cách điện M3 × 6,14,Spacer_esp_1 | Spacer_esp_2 | Spacer_esp_3 | Spacer_esp_4 | Spacer_buck_1 | Spacer_buck_2 | Spacer_driverL_1 | Spacer_driverL_2 | Spacer_driverL_3 | Spacer_driverL_4 | Spacer_driverR_1 | Spacer_driverR_2 | Spacer_driverR_3 | Spacer_driverR_4
+Dây rút bản 4 mm,2,Tie_L | Tie_R
+"Long đen M3 · Ø7 × 0,5",28,Washer_Rod_LF | Washer_Foot_LF1 | Washer_Foot_LF2 | Washer_Rod_LB | Washer_Foot_LB1 | Washer_Foot_LB2 | Washer_Rod_RF | Washer_Foot_RF1 | Washer_Foot_RF2 | Washer_Rod_RB | Washer_Foot_RB1 | Washer_Foot_RB2 | Washer_imu_1 | Washer_imu_2 | Washer_esp_1 | Washer_esp_2 | Washer_esp_3 | Washer_esp_4 | Washer_buck_1 | Washer_buck_2 | Washer_driverL_1 | Washer_driverL_2 | Washer_driverL_3 | Washer_driverL_4 | Washer_driverR_1 | Washer_driverR_2 | Washer_driverR_3 | Washer_driverR_4
+"Tán M3 · 5,5 × 2,4",30,Nut_Rod_LF | Nut_Foot_LF1 | Nut_Foot_LF2 | Nut_Rod_LB | Nut_Foot_LB1 | Nut_Foot_LB2 | Nut_Lid_L | Nut_Rod_RF | Nut_Foot_RF1 | Nut_Foot_RF2 | Nut_Rod_RB | Nut_Foot_RB1 | Nut_Foot_RB2 | Nut_Lid_R | Nut_imu_1 | Nut_imu_2 | Nut_esp_1 | Nut_esp_2 | Nut_esp_3 | Nut_esp_4 | Nut_buck_1 | Nut_buck_2 | Nut_driverL_1 | Nut_driverL_2 | Nut_driverL_3 | Nut_driverL_4 | Nut_driverR_1 | Nut_driverR_2 | Nut_driverR_3 | Nut_driverR_4
+Vít lục giác trụ M3 × 12,8,Screw_M3x12_Foot_LF1 | Screw_M3x12_Foot_LF2 | Screw_M3x12_Foot_LB1 | Screw_M3x12_Foot_LB2 | Screw_M3x12_Foot_RF1 | Screw_M3x12_Foot_RF2 | Screw_M3x12_Foot_RB1 | Screw_M3x12_Foot_RB2
+Vít lục giác trụ M3 × 14,2,Screw_M3x14_imu_1 | Screw_M3x14_imu_2
+Vít lục giác trụ M3 × 16,14,Screw_M3x16_esp_1 | Screw_M3x16_esp_2 | Screw_M3x16_esp_3 | Screw_M3x16_esp_4 | Screw_M3x16_buck_1 | Screw_M3x16_buck_2 | Screw_M3x16_driverL_1 | Screw_M3x16_driverL_2 | Screw_M3x16_driverL_3 | Screw_M3x16_driverL_4 | Screw_M3x16_driverR_1 | Screw_M3x16_driverR_2 | Screw_M3x16_driverR_3 | Screw_M3x16_driverR_4
+Vít lục giác trụ M3 × 8,8,Screw_M3x8_NEMA_L1 | Screw_M3x8_NEMA_L2 | Screw_M3x8_NEMA_L3 | Screw_M3x8_NEMA_L4 | Screw_M3x8_NEMA_R1 | Screw_M3x8_NEMA_R2 | Screw_M3x8_NEMA_R3 | Screw_M3x8_NEMA_R4
+Vít đầu thấp đen M3 × 100,4,Screw_M3x100_Stack_LF | Screw_M3x100_Stack_LB | Screw_M3x100_Stack_RF | Screw_M3x100_Stack_RB
+Vít đầu thấp đen M3 × 40,2,Screw_M3x40_Lid_L | Screw_M3x40_Lid_R

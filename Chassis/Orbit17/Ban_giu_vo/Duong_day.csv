@@ -1,0 +1,16 @@
+﻿Tên khối STEP,Tuyến,Hai đầu mô phỏng,Ø bao (mm),Dài theo tâm CAD (mm),Bán kính uốn nhỏ nhất (mm)
+Cable_NEMA_L,Bó động cơ trái,NEMA 17 → A4988 trái,4.2,154.9,6.7
+Cable_STEP_L,STEP trái · GPIO 25,ESP32 → A4988 trái,1.65,38.6,6
+Cable_DIR_L,DIR trái · GPIO 26,ESP32 → A4988 trái,1.65,38.6,6
+Cable_NEMA_R,Bó động cơ phải,NEMA 17 → A4988 phải,4.2,154.9,6.7
+Cable_STEP_R,STEP phải · GPIO 32,ESP32 → A4988 phải,1.65,38.6,6
+Cable_DIR_R,DIR phải · GPIO 33,ESP32 → A4988 phải,1.65,38.6,6
+Cable_I2C,Bó I²C · SDA 21 / SCL 19,GY-521 → ESP32,3.1,67.2,5.4
+Cable_Pack_Switch,Khay pin → công tắc,Khe sau khay → mặt sau công tắc,2.2,114.5,3.9
+Cable_Switch_Node,Công tắc → giắc,Công tắc → giắc trên vỏ,2.2,102.5,
+Cable_Pack_Node,Khay pin → giắc,Khe sau khay → giắc trên vỏ,2.2,34.8,3.9
+Cable_Service,Bó nguồn tháo vỏ,Giắc tháo rời → vùng chia dây,3.6,137.8,7
+Cable_DriverSupply_L,Bó nguồn driver trái,Điểm gom → A4988 trái,3.3,30.9,5.6
+Cable_DriverSupply_R,Bó nguồn driver phải,Điểm gom → A4988 phải,3.3,30.9,5.6
+Cable_RegIn,Bó vào hạ áp,Điểm gom → LM2596,3.3,44.9,6
+Cable_RegOut,Bó nguồn ESP32,LM2596 → đế ESP32,3.2,173.8,7

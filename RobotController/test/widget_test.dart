@@ -7,11 +7,11 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const RobotControllerApp(isAuthenticated: false));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.widgetWithText(ElevatedButton, 'Login'), findsOneWidget);
     expect(find.text('Username'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
-    expect(find.text('Server IP / Host'), findsOneWidget);
+    expect(find.text('robot_backend discovery'), findsOneWidget);
   });
 }

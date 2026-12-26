@@ -1,723 +1,247 @@
-/**
- * Balance Robot - main.c (ESP-IDF v5.x)
- *
- * Các fix so với phiên bản cũ:
- *  1. PID gains mặc định hợp lý hơn cho stepper (Kp=18, Ki=0.4, Kd=6)
- *  2. Bỏ deadband motor (magnitude < 1.0) → motor phản ứng mượt hơn
- *  3. SAFETY_ANGLE giảm từ 45° → 30° để tránh overrun
- *  4. RESET_ANGLE tăng lên 15° để dễ re-arm hơn
- *  5. Slew rate giảm để tránh giật motor đột ngột
- *  6. Thêm lệnh serial "trim", "pid", "axis", "invert" đầy đủ
- *  7. Filter alpha tách ra khỏi define cứng, có thể chỉnh qua serial
- *  8. Debug log rõ hơn, in angle/pid mỗi 100ms
- */
-
-#include <ctype.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include "app_config.h"
-#include "cJSON.h"
-#include "driver/gpio.h"
-#include "driver/i2c.h"
-#include "driver/ledc.h"
-#include "driver/uart.h"
+#include "balance_controller.h"
+#include "esp_adc/adc_cali.h"
+#include "esp_adc/adc_cali_scheme.h"
+#include "esp_adc/adc_oneshot.h"
 #include "esp_check.h"
 #include "esp_err.h"
 #include "esp_event.h"
-#include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_netif.h"
-#include "esp_netif_ip_addr.h"
+#include "esp_smartconfig.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "imu_mpu6050.h"
+#include "motor_driver.h"
 #include "nvs_flash.h"
-
-/* ──────────────────── PIN MAP ──────────────────── */
-#define I2C_PORT         I2C_NUM_0
-#define UART_PORT        UART_NUM_0
-#define PIN_MPU_SCL      ((gpio_num_t)ROBOT_SCL_PIN)
-#define PIN_MPU_SDA      ((gpio_num_t)ROBOT_SDA_PIN)
-#define PIN_ENABLE       ((gpio_num_t)ROBOT_ENABLE_PIN)
-#define PIN_LEFT_STEP    ((gpio_num_t)ROBOT_LEFT_STEP_PIN)
-#define PIN_LEFT_DIR     ((gpio_num_t)ROBOT_LEFT_DIR_PIN)
-#define PIN_RIGHT_STEP   ((gpio_num_t)ROBOT_RIGHT_STEP_PIN)
-#define PIN_RIGHT_DIR    ((gpio_num_t)ROBOT_RIGHT_DIR_PIN)
-
-/* ──────────────────── TIMING ──────────────────── */
-#define CONTROL_PERIOD_US   5000        /* 200 Hz */
-#define CONTROL_PERIOD_S    0.005f
-#define COMM_TASK_PERIOD_MS 50
-#define SERIAL_BAUD         115200
-#define WIFI_RSSI_REFRESH_US 500000
-#define DEBUG_INTERVAL_US   100000      /* in ra log mỗi 100ms */
-#define CALIBRATION_SAMPLES 400
-#define WEB_SERVER_PORT     80
-
-/* ──────────────────── PID MẶC ĐỊNH ──────────────────── */
-/*
- * Cách tuning từng bước:
- *   1. Đặt Ki=0, Kd=0, tăng Kp từ 5 lên cho đến khi robot
- *      đứng ~2s rồi ngã (lúc này Kp ≈ Ku).
- *   2. Tăng Kd đến khi hết dao động (thường Kd = Kp * 0.3~0.5).
- *   3. Tăng Ki từ từ để bù offset góc (thường Ki rất nhỏ 0.1~0.5).
- *   4. Dùng lệnh serial "pid <Kp> <Ki> <Kd>" để thay đổi realtime.
- *
- * Giá trị dưới đây là điểm bắt đầu hợp lý cho stepper 200 step/rev:
- */
-#define PID_KP_DEFAULT    15.0f
-#define PID_KI_DEFAULT     0.5f
-#define PID_KD_DEFAULT     8.0f
-
-/* ──────────────────── BALANCE CONFIG ──────────────────── */
-#define TARGET_ANGLE_BASE_DEG   0.0f
-#define SAFETY_ANGLE_DEG        30.0f   /* FIX: giảm từ 45→30° */
-#define RESET_ANGLE_DEG         15.0f   /* FIX: tăng từ 10→15° dễ re-arm hơn */
-#define COMPLEMENTARY_ALPHA     0.98f
-#define MAX_INTEGRAL_TERM      200.0f   /* FIX: giảm windup */
-#define COMMAND_TILT_DEG        2.5f
-#define STEERING_BIAS_HZ      150.0f
-
-/* ──────────────────── MOTOR CONFIG ──────────────────── */
-#define MAX_STEP_HZ             1800.0f
-#define MIN_ACTIVE_STEP_HZ        80.0f
-/*
- * FIX: Slew rate giảm từ 120→80 step/cycle để tránh giật đột ngột
- * khi robot mới đứng dậy. Tăng lại nếu robot phản ứng quá chậm.
- */
-#define MAX_STEP_DELTA_PER_CYCLE  80.0f
-
-/* FIX: INVERT_RIGHT_DIR = true cho stepper gắn đối xứng */
-#define INVERT_LEFT_DIR   false
-#define INVERT_RIGHT_DIR  true
-#define INVERT_ANGLE_SIGN true
-
-/* ──────────────────── LEDC / PWM ──────────────────── */
-#define MOTOR_PWM_MODE        LEDC_LOW_SPEED_MODE
-#define MOTOR_DUTY_RES        LEDC_TIMER_10_BIT
-#define MOTOR_DUTY_50_PERCENT 512
-
-/* ──────────────────── MPU6050 ──────────────────── */
-#define MPU6050_ADDRESS    0x68
-#define MPU6050_SMPLRT_DIV 0x19
-#define MPU6050_CONFIG     0x1A
-#define MPU6050_GYRO_CONFIG  0x1B
-#define MPU6050_ACCEL_CONFIG 0x1C
-#define MPU6050_PWR_MGMT_1   0x6B
-#define MPU6050_ACCEL_XOUT_H 0x3B
-#define MPU6050_ACCEL_SCALE  16384.0f
-#define MPU6050_GYRO_SCALE   131.0f
-#define RAD_TO_DEG           57.2957795f
-#define MPU_I2C_TIMEOUT_MS   100
-
-/* ═══════════════════════════════════════════════════════
- *  TYPES
- * ═══════════════════════════════════════════════════════ */
-typedef enum {
-    ROBOT_STATE_INIT = 0,
-    ROBOT_STATE_BALANCING,
-    ROBOT_STATE_FALLEN,
-} RobotState;
-
-typedef enum {
-    CMD_NONE = 0,
-    CMD_FORWARD,
-    CMD_BACKWARD,
-    CMD_LEFT,
-    CMD_RIGHT,
-    CMD_STOP,
-    CMD_RESET,
-} Command;
+#include "robot_app.h"
+#include "robot_mqtt.h"
+#include "telemetry.h"
 
 typedef struct {
-    float accelXG, accelYG, accelZG;
-    float gyroXDps, gyroYDps, gyroZDps;
-} MpuSample;
+    bool enabled;
+    bool calibrated;
+    adc_channel_t channel;
+    adc_oneshot_unit_handle_t unit_handle;
+    adc_cali_handle_t cali_handle;
+} battery_monitor_t;
 
 typedef struct {
-    float angle;
-    float pitchAngle, rollAngle;
-    float targetAngle;
-    float targetAngleOffset;
-    float steeringOffset;
-    float pidError;
-    float pidIntegral;
-    float pidOutput;
-    float leftMotorSpeed, rightMotorSpeed;
-    float accelXG, accelYG, accelZG;
-    float gyroXDps, gyroYDps, gyroZDps;
-    RobotState robotState;
-} RobotStatus;
+    bool smartconfig_running;
+    bool has_sta_config;
+    uint32_t reconnect_attempts;
+    char configured_ssid[33];
+} wifi_runtime_state_t;
 
-/* ═══════════════════════════════════════════════════════
- *  GLOBALS
- * ═══════════════════════════════════════════════════════ */
+typedef struct {
+    robot_command_t command;
+    robot_pid_gains_t angle_pid;
+    robot_pid_gains_t speed_pid;
+    bool angle_pid_valid;
+    bool speed_pid_valid;
+} control_updates_snapshot_t;
+
 static const char *TAG = "balance_robot";
+static const char *LEGACY_MQTT_TOPIC_PREFIX = "robot";
+static const int64_t MQTT_RECONNECT_INTERVAL_US = 5000000LL;
+static const uint32_t WIFI_RSSI_REFRESH_MS = 500;
+static const int64_t STARTUP_SETTLE_US = 1500000LL;
+static const int64_t AUTO_ARM_HOLD_US = 500000LL;
 
-static const ledc_timer_t   LEFT_TIMER    = LEDC_TIMER_0;
-static const ledc_timer_t   RIGHT_TIMER   = LEDC_TIMER_1;
-static const ledc_channel_t LEFT_CHANNEL  = LEDC_CHANNEL_0;
-static const ledc_channel_t RIGHT_CHANNEL = LEDC_CHANNEL_1;
+static robot_app_state_t s_app;
+static robot_mqtt_client_t s_mqtt;
+static balance_controller_t s_controller;
+static robot_topics_t s_compat_topics;
+static battery_monitor_t s_battery;
+static wifi_runtime_state_t s_wifi;
+static TaskHandle_t s_balance_task_handle;
+static esp_timer_handle_t s_control_timer;
+static bool s_has_compat_topics;
 
-static RobotStatus s_status = {
-    .targetAngle = TARGET_ANGLE_BASE_DEG,
-    .robotState  = ROBOT_STATE_INIT,
-};
-
-static esp_timer_handle_t s_loopTimer;
-static TaskHandle_t s_balanceTaskHandle;
-static httpd_handle_t s_httpServer;
-static volatile bool s_wifiConnected;
-static volatile bool s_webServerStarted;
-static volatile int s_wifiRssi;
-static volatile int s_httpActiveClients;
-static char s_wifiIpAddress[16];
-
-/* IMU state */
-static float s_gyroXBias, s_gyroYBias, s_gyroZBias;
-static float s_pitchDeg, s_rollDeg;
-static bool  s_filterInitialized;
-static float s_compAlpha = COMPLEMENTARY_ALPHA;
-
-/* PID state */
-static float s_pidIntegral;
-static float s_previousError;
-static float s_kp = PID_KP_DEFAULT;
-static float s_ki = PID_KI_DEFAULT;
-static float s_kd = PID_KD_DEFAULT;
-
-/* Config flags */
-static float s_balanceTrimDeg;
-static bool  s_useRollAxis       = false;
-static bool  s_invertAngleSign   = INVERT_ANGLE_SIGN;
-static bool  s_invertLeftDir     = INVERT_LEFT_DIR;
-static bool  s_invertRightDir    = INVERT_RIGHT_DIR;
-static bool  s_manualMode        = false;
-static float s_manualLeftSpeed   = 0.0f;
-static float s_manualRightSpeed  = 0.0f;
-static float s_targetLeftSpeed   = 0.0f;
-static float s_targetRightSpeed  = 0.0f;
-
-/* Debug */
-static int64_t s_lastDebugPrintUs;
-static int64_t s_lastWifiRssiRefreshUs;
-
-/* ═══════════════════════════════════════════════════════
- *  HELPERS
- * ═══════════════════════════════════════════════════════ */
-static float clampf(float v, float lo, float hi)
+static bool balance_only_mode_enabled(void)
 {
-    return v < lo ? lo : (v > hi ? hi : v);
+    return ROBOT_BALANCE_ONLY_MODE;
 }
 
-static float slewTowards(float current, float target, float maxDelta)
+static bool demo_disable_tilt_shutdown(void)
 {
-    if (target > current + maxDelta) return current + maxDelta;
-    if (target < current - maxDelta) return current - maxDelta;
-    return target;
+    return false;
 }
 
-static const char *robotStateToString(RobotState s)
+static const char *balance_axis_name(void)
 {
-    switch (s) {
-    case ROBOT_STATE_INIT:      return "INIT";
-    case ROBOT_STATE_BALANCING: return "BALANCING";
-    case ROBOT_STATE_FALLEN:    return "FALLEN";
-    default:                    return "UNKNOWN";
+    return ROBOT_BALANCE_USE_ROLL ? "roll/Y" : "pitch/X";
+}
+
+static bool smartconfig_enabled(void)
+{
+    return ROBOT_WIFI_ENABLE_SMARTCONFIG;
+}
+
+static float clampf(float value, float min_value, float max_value)
+{
+    if (value < min_value) {
+        return min_value;
     }
-}
-
-/* ═══════════════════════════════════════════════════════
- *  I2C / MPU6050
- * ═══════════════════════════════════════════════════════ */
-static esp_err_t writeMPUReg(uint8_t reg, uint8_t val)
-{
-    const uint8_t buf[2] = { reg, val };
-    return i2c_master_write_to_device(
-        I2C_PORT, MPU6050_ADDRESS, buf, 2,
-        pdMS_TO_TICKS(MPU_I2C_TIMEOUT_MS));
-}
-
-static esp_err_t readMPURegs(uint8_t start, uint8_t *out, size_t len)
-{
-    return i2c_master_write_read_device(
-        I2C_PORT, MPU6050_ADDRESS, &start, 1, out, len,
-        pdMS_TO_TICKS(MPU_I2C_TIMEOUT_MS));
-}
-
-static esp_err_t initMPU6050(void)
-{
-    const i2c_config_t cfg = {
-        .mode             = I2C_MODE_MASTER,
-        .sda_io_num       = PIN_MPU_SDA,
-        .scl_io_num       = PIN_MPU_SCL,
-        .sda_pullup_en    = GPIO_PULLUP_ENABLE,
-        .scl_pullup_en    = GPIO_PULLUP_ENABLE,
-        .master.clk_speed = 400000,
-        .clk_flags        = 0,
-    };
-    ESP_RETURN_ON_ERROR(i2c_param_config(I2C_PORT, &cfg), TAG, "i2c param config failed");
-
-    esp_err_t err = i2c_driver_install(I2C_PORT, I2C_MODE_MASTER, 0, 0, 0);
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
-
-    vTaskDelay(pdMS_TO_TICKS(100));
-
-    ESP_RETURN_ON_ERROR(writeMPUReg(MPU6050_PWR_MGMT_1,   0x00), TAG, "wake failed");
-    ESP_RETURN_ON_ERROR(writeMPUReg(MPU6050_SMPLRT_DIV,   0x04), TAG, "smplrt failed");
-    ESP_RETURN_ON_ERROR(writeMPUReg(MPU6050_CONFIG,        0x03), TAG, "dlpf failed");
-    ESP_RETURN_ON_ERROR(writeMPUReg(MPU6050_GYRO_CONFIG,   0x00), TAG, "gyro cfg failed");
-    ESP_RETURN_ON_ERROR(writeMPUReg(MPU6050_ACCEL_CONFIG,  0x00), TAG, "accel cfg failed");
-
-    s_filterInitialized = false;
-    s_pitchDeg = 0.0f;
-    s_rollDeg  = 0.0f;
-    ESP_LOGI(TAG, "MPU6050 OK  SDA=%d SCL=%d", PIN_MPU_SDA, PIN_MPU_SCL);
-    return ESP_OK;
-}
-
-static esp_err_t calibrateMPU6050(void)
-{
-    float gxSum = 0, gySum = 0, gzSum = 0;
-    uint8_t raw[14];
-
-    ESP_LOGI(TAG, "Calibrating gyro — robot phải đứng yên...");
-    for (uint32_t i = 0; i < CALIBRATION_SAMPLES; ++i) {
-        ESP_RETURN_ON_ERROR(readMPURegs(MPU6050_ACCEL_XOUT_H, raw, 14), TAG, "calib read");
-        gxSum += (float)(int16_t)((raw[8]  << 8) | raw[9])  / MPU6050_GYRO_SCALE;
-        gySum += (float)(int16_t)((raw[10] << 8) | raw[11]) / MPU6050_GYRO_SCALE;
-        gzSum += (float)(int16_t)((raw[12] << 8) | raw[13]) / MPU6050_GYRO_SCALE;
-        vTaskDelay(pdMS_TO_TICKS(5));
+    if (value > max_value) {
+        return max_value;
     }
-    s_gyroXBias = gxSum / CALIBRATION_SAMPLES;
-    s_gyroYBias = gySum / CALIBRATION_SAMPLES;
-    s_gyroZBias = gzSum / CALIBRATION_SAMPLES;
-    ESP_LOGI(TAG, "Calib xDone gx=%.3f gy=%.3f gz=%.3f",
-             (double)s_gyroXBias, (double)s_gyroYBias, (double)s_gyroZBias);
+    return value;
+}
+
+static void lock_state(void)
+{
+    xSemaphoreTake(s_app.lock, portMAX_DELAY);
+}
+
+static void unlock_state(void)
+{
+    xSemaphoreGive(s_app.lock);
+}
+
+static void queue_event_locked(const char *event_type, const char *description)
+{
+    snprintf(s_app.pending_event.event_type, sizeof(s_app.pending_event.event_type), "%s", event_type);
+    snprintf(s_app.pending_event.description, sizeof(s_app.pending_event.description), "%s", description);
+    s_app.pending_event_valid = true;
+}
+
+static void queue_event(const char *event_type, const char *description)
+{
+    lock_state();
+    queue_event_locked(event_type, description);
+    unlock_state();
+}
+
+static bool wifi_config_has_ssid(const wifi_config_t *wifi_config)
+{
+    return wifi_config != NULL && wifi_config->sta.ssid[0] != '\0';
+}
+
+static void copy_wifi_ssid(char *destination, size_t destination_size, const uint8_t *ssid)
+{
+    if (destination == NULL || destination_size == 0U) {
+        return;
+    }
+
+    if (ssid == NULL || ssid[0] == '\0') {
+        destination[0] = '\0';
+        return;
+    }
+
+    snprintf(destination, destination_size, "%s", (const char *)ssid);
+}
+
+static void fill_wifi_security_defaults(wifi_config_t *wifi_config)
+{
+    if (wifi_config == NULL) {
+        return;
+    }
+
+    wifi_config->sta.threshold.authmode = WIFI_AUTH_OPEN;
+    wifi_config->sta.pmf_cfg.capable = true;
+    wifi_config->sta.pmf_cfg.required = false;
+}
+
+static bool build_compile_time_wifi_config(wifi_config_t *wifi_config)
+{
+    if (wifi_config == NULL || ROBOT_WIFI_SSID[0] == '\0') {
+        return false;
+    }
+
+    memset(wifi_config, 0, sizeof(*wifi_config));
+    snprintf((char *)wifi_config->sta.ssid, sizeof(wifi_config->sta.ssid), "%s", ROBOT_WIFI_SSID);
+    snprintf((char *)wifi_config->sta.password, sizeof(wifi_config->sta.password), "%s", ROBOT_WIFI_PASSWORD);
+    fill_wifi_security_defaults(wifi_config);
+    return true;
+}
+
+static esp_err_t apply_wifi_config(const wifi_config_t *wifi_config, const char *source_label)
+{
+    if (!wifi_config_has_ssid(wifi_config)) {
+        s_wifi.has_sta_config = false;
+        s_wifi.configured_ssid[0] = '\0';
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, wifi_config), TAG, "set config failed");
+    s_wifi.has_sta_config = true;
+    s_wifi.reconnect_attempts = 0;
+    copy_wifi_ssid(s_wifi.configured_ssid, sizeof(s_wifi.configured_ssid), wifi_config->sta.ssid);
+    ESP_LOGI(TAG, "Wi-Fi profile ready (%s): SSID=%s", source_label, s_wifi.configured_ssid);
     return ESP_OK;
 }
 
-static esp_err_t readMPU6050(MpuSample *s)
+static void stop_smartconfig(void)
 {
-    uint8_t raw[14];
-    ESP_RETURN_ON_ERROR(readMPURegs(MPU6050_ACCEL_XOUT_H, raw, 14), TAG, "read failed");
+    if (!s_wifi.smartconfig_running) {
+        return;
+    }
 
-    s->accelXG  = (float)(int16_t)((raw[0]  << 8) | raw[1])  / MPU6050_ACCEL_SCALE;
-    s->accelYG  = (float)(int16_t)((raw[2]  << 8) | raw[3])  / MPU6050_ACCEL_SCALE;
-    s->accelZG  = (float)(int16_t)((raw[4]  << 8) | raw[5])  / MPU6050_ACCEL_SCALE;
-    s->gyroXDps = (float)(int16_t)((raw[8]  << 8) | raw[9])  / MPU6050_GYRO_SCALE - s_gyroXBias;
-    s->gyroYDps = (float)(int16_t)((raw[10] << 8) | raw[11]) / MPU6050_GYRO_SCALE - s_gyroYBias;
-    s->gyroZDps = (float)(int16_t)((raw[12] << 8) | raw[13]) / MPU6050_GYRO_SCALE - s_gyroZBias;
-    return ESP_OK;
+    if (esp_smartconfig_stop() == ESP_OK) {
+        ESP_LOGI(TAG, "SmartConfig stopped");
+    }
+    s_wifi.smartconfig_running = false;
 }
 
-/* ═══════════════════════════════════════════════════════
- *  ANGLE FILTER (Complementary)
- * ═══════════════════════════════════════════════════════ */
-static float updateAngle(const MpuSample *s)
+static void start_smartconfig_if_needed(const char *reason)
 {
-    const float accelPitch = atan2f(s->accelYG,
-        sqrtf(s->accelXG*s->accelXG + s->accelZG*s->accelZG)) * RAD_TO_DEG;
-    const float accelRoll  = atan2f(-s->accelXG, s->accelZG) * RAD_TO_DEG;
+    if (!smartconfig_enabled()) {
+        return;
+    }
 
-    if (s_filterInitialized) {
-        s_pitchDeg = s_compAlpha * (s_pitchDeg + s->gyroXDps * CONTROL_PERIOD_S)
-                   + (1.0f - s_compAlpha) * accelPitch;
-        s_rollDeg  = s_compAlpha * (s_rollDeg  + s->gyroYDps * CONTROL_PERIOD_S)
-                   + (1.0f - s_compAlpha) * accelRoll;
+    if (s_wifi.smartconfig_running) {
+        return;
+    }
+
+    const smartconfig_start_config_t smartconfig = SMARTCONFIG_START_CONFIG_DEFAULT();
+    ESP_LOGW(TAG, "Starting SmartConfig (%s)", reason != NULL ? reason : "unspecified");
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_smartconfig_set_type(SC_TYPE_ESPTOUCH));
+    const esp_err_t err = esp_smartconfig_start(&smartconfig);
+    if (err == ESP_OK || err == ESP_ERR_INVALID_STATE) {
+        s_wifi.smartconfig_running = true;
+        queue_event("wifi_provisioning", "Waiting for Wi-Fi credentials from phone");
     } else {
-        s_pitchDeg = accelPitch;
-        s_rollDeg  = accelRoll;
-        s_filterInitialized = true;
+        ESP_LOGE(TAG, "Failed to start SmartConfig: %s", esp_err_to_name(err));
     }
-
-    float angle = s_useRollAxis ? s_rollDeg : s_pitchDeg;
-    if (s_invertAngleSign) angle = -angle;
-
-    s_status.angle      = angle;
-    s_status.pitchAngle = s_pitchDeg;
-    s_status.rollAngle  = s_rollDeg;
-    s_status.accelXG = s->accelXG;  s_status.accelYG = s->accelYG;  s_status.accelZG = s->accelZG;
-    s_status.gyroXDps = s->gyroXDps; s_status.gyroYDps = s->gyroYDps; s_status.gyroZDps = s->gyroZDps;
-    return angle;
 }
 
-/* ═══════════════════════════════════════════════════════
- *  PID
- * ═══════════════════════════════════════════════════════ */
-static void resetPIDState(void)
+static void build_topics_with_prefix(robot_topics_t *topics, const char *topic_prefix)
 {
-    s_pidIntegral = 0.0f;
-    s_previousError = 0.0f;
-    s_status.pidError = 0.0f;
-    s_status.pidIntegral = 0.0f;
-    s_status.pidOutput = 0.0f;
+    snprintf(topics->control_move, sizeof(topics->control_move), "%s/control/move/%s",
+             topic_prefix, ROBOT_DEVICE_ID);
+    snprintf(topics->pid_angle, sizeof(topics->pid_angle), "%s/pid/angle/%s",
+             topic_prefix, ROBOT_DEVICE_ID);
+    snprintf(topics->pid_speed, sizeof(topics->pid_speed), "%s/pid/speed/%s",
+             topic_prefix, ROBOT_DEVICE_ID);
+    snprintf(topics->state_angle, sizeof(topics->state_angle), "%s/state/angle/%s",
+             topic_prefix, ROBOT_DEVICE_ID);
+    snprintf(topics->state_sensors, sizeof(topics->state_sensors), "%s/state/sensors/%s",
+             topic_prefix, ROBOT_DEVICE_ID);
+    snprintf(topics->state_speed, sizeof(topics->state_speed), "%s/state/speed/%s",
+             topic_prefix, ROBOT_DEVICE_ID);
+    snprintf(topics->state_full, sizeof(topics->state_full), "%s/state/full/%s",
+             topic_prefix, ROBOT_DEVICE_ID);
+    snprintf(topics->heartbeat, sizeof(topics->heartbeat), "%s/heartbeat/%s",
+             topic_prefix, ROBOT_DEVICE_ID);
+    snprintf(topics->event, sizeof(topics->event), "%s/event/%s",
+             topic_prefix, ROBOT_DEVICE_ID);
 }
 
-static float computePID(void)
+static void build_topics(robot_topics_t *topics)
 {
-    s_status.targetAngle = TARGET_ANGLE_BASE_DEG + s_balanceTrimDeg + s_status.targetAngleOffset;
-
-    const float error = s_status.targetAngle - s_status.angle;
-
-    /* Anti-windup: chỉ tích phân khi output chưa bão hòa */
-    const float derivative = (error - s_previousError) / CONTROL_PERIOD_S;
-    const float pTerm = s_kp * error;
-    const float dTerm = s_kd * derivative;
-    const float integralCandidate = clampf(
-        s_pidIntegral + error * CONTROL_PERIOD_S,
-        -MAX_INTEGRAL_TERM,
-        MAX_INTEGRAL_TERM);
-    const float iTermCandidate = s_ki * integralCandidate;
-    const float unsaturatedCandidate = pTerm + iTermCandidate + dTerm;
-    const bool outputWouldSaturate = fabsf(unsaturatedCandidate) > MAX_STEP_HZ;
-    const bool errorReducesPositiveSaturation = (unsaturatedCandidate > MAX_STEP_HZ) && (error < 0.0f);
-    const bool errorReducesNegativeSaturation = (unsaturatedCandidate < -MAX_STEP_HZ) && (error > 0.0f);
-
-    if (!outputWouldSaturate || errorReducesPositiveSaturation || errorReducesNegativeSaturation) {
-        s_pidIntegral = integralCandidate;
-    }
-
-    s_previousError = error;
-    s_status.pidError = error;
-    s_status.pidIntegral = s_pidIntegral;
-
-    const float iTerm = s_ki * s_pidIntegral;
-    const float output = pTerm + iTerm + dTerm;
-    s_status.pidOutput = clampf(output, -MAX_STEP_HZ, MAX_STEP_HZ);
-    return s_status.pidOutput;
+    build_topics_with_prefix(topics, ROBOT_MQTT_TOPIC_PREFIX);
 }
 
-/* ═══════════════════════════════════════════════════════
- *  MOTOR
- * ═══════════════════════════════════════════════════════ */
-static void setDriverEnabled(bool en)
-{
-    /* ENABLE thấp = active cho hầu hết driver A4988/DRV8825 */
-    gpio_set_level(PIN_ENABLE, en ? 0 : 1);
-}
-
-static void configureMotorChannel(ledc_timer_t timer, ledc_channel_t ch, gpio_num_t pin)
-{
-    ledc_timer_config_t tc = {
-        .speed_mode      = MOTOR_PWM_MODE,
-        .duty_resolution = MOTOR_DUTY_RES,
-        .timer_num       = timer,
-        .freq_hz         = (uint32_t)MIN_ACTIVE_STEP_HZ,
-        .clk_cfg         = LEDC_AUTO_CLK,
-    };
-    ESP_ERROR_CHECK(ledc_timer_config(&tc));
-
-    ledc_channel_config_t cc = {
-        .gpio_num   = pin,
-        .speed_mode = MOTOR_PWM_MODE,
-        .channel    = ch,
-        .intr_type  = LEDC_INTR_DISABLE,
-        .timer_sel  = timer,
-        .duty       = 0,
-        .hpoint     = 0,
-    };
-    ESP_ERROR_CHECK(ledc_channel_config(&cc));
-}
-
-/*
- * FIX QUAN TRỌNG: Bỏ deadband "magnitude < 1.0"
- * Với stepper tự cân bằng, motor phải chạy ngay cả tốc độ rất thấp.
- * Deadband tạo ra vùng chết quanh điểm cân bằng khiến robot dao động liên tục.
- */
-static void applySingleMotor(
-    float speed,
-    gpio_num_t dirPin, bool invertDir,
-    ledc_timer_t timer, ledc_channel_t ch,
-    float *appliedSpeed)
-{
-    const float requestedHz = clampf(speed, -MAX_STEP_HZ, MAX_STEP_HZ);
-    const float mag = fabsf(requestedHz);
-
-    if (mag < MIN_ACTIVE_STEP_HZ) {
-        /* Chỉ tắt motor khi thực sự gần 0 */
-        ledc_set_duty(MOTOR_PWM_MODE, ch, 0);
-        ledc_update_duty(MOTOR_PWM_MODE, ch);
-        *appliedSpeed = 0.0f;
-        return;
-    }
-
-    /* Map [0, MAX_STEP_HZ] → [MIN_ACTIVE_STEP_HZ, MAX_STEP_HZ] */
-    const float freq = clampf(mag, MIN_ACTIVE_STEP_HZ, MAX_STEP_HZ);
-
-    bool forward = (requestedHz >= 0.0f);
-    if (invertDir) forward = !forward;
-
-    gpio_set_level(dirPin, forward ? 1 : 0);
-    ledc_set_freq(MOTOR_PWM_MODE, timer, (uint32_t)lroundf(freq));
-    ledc_set_duty(MOTOR_PWM_MODE, ch, MOTOR_DUTY_50_PERCENT);
-    ledc_update_duty(MOTOR_PWM_MODE, ch);
-    *appliedSpeed = forward ? freq : -freq;
-}
-
-static void setMotorSpeed(float left, float right)
-{
-    s_targetLeftSpeed  = clampf(left,  -MAX_STEP_HZ, MAX_STEP_HZ);
-    s_targetRightSpeed = clampf(right, -MAX_STEP_HZ, MAX_STEP_HZ);
-}
-
-static void updateMotors(void)
-{
-    if (s_status.robotState != ROBOT_STATE_BALANCING) return;
-    setDriverEnabled(true);
-
-    const float nextL = slewTowards(s_status.leftMotorSpeed,  s_targetLeftSpeed,  MAX_STEP_DELTA_PER_CYCLE);
-    const float nextR = slewTowards(s_status.rightMotorSpeed, s_targetRightSpeed, MAX_STEP_DELTA_PER_CYCLE);
-
-    applySingleMotor(nextL, PIN_LEFT_DIR,  s_invertLeftDir,  LEFT_TIMER,  LEFT_CHANNEL,  &s_status.leftMotorSpeed);
-    applySingleMotor(nextR, PIN_RIGHT_DIR, s_invertRightDir, RIGHT_TIMER, RIGHT_CHANNEL, &s_status.rightMotorSpeed);
-}
-
-static void stopMotors(void)
-{
-    ledc_set_duty(MOTOR_PWM_MODE, LEFT_CHANNEL,  0); ledc_update_duty(MOTOR_PWM_MODE, LEFT_CHANNEL);
-    ledc_set_duty(MOTOR_PWM_MODE, RIGHT_CHANNEL, 0); ledc_update_duty(MOTOR_PWM_MODE, RIGHT_CHANNEL);
-    s_status.leftMotorSpeed  = 0.0f;
-    s_status.rightMotorSpeed = 0.0f;
-    setDriverEnabled(false);
-}
-
-/* ═══════════════════════════════════════════════════════
- *  FALLEN / RESET
- * ═══════════════════════════════════════════════════════ */
-static void enterFallenState(const char *reason)
-{
-    if (s_status.robotState != ROBOT_STATE_FALLEN) {
-        ESP_LOGW(TAG, "FALLEN: %s  angle=%.1f°", reason, (double)s_status.angle);
-    }
-    s_status.robotState       = ROBOT_STATE_FALLEN;
-    s_status.targetAngleOffset = 0.0f;
-    s_status.steeringOffset    = 0.0f;
-    s_manualMode               = false;
-    s_manualLeftSpeed          = 0.0f;
-    s_manualRightSpeed         = 0.0f;
-    s_targetLeftSpeed          = 0.0f;
-    s_targetRightSpeed         = 0.0f;
-    resetPIDState();
-    stopMotors();
-}
-
-static void resetRobot(void)
-{
-    if (fabsf(s_status.angle) > RESET_ANGLE_DEG) {
-        ESP_LOGW(TAG, "Reset refused: angle=%.1f° > limit=%.1f°",
-                 (double)s_status.angle, (double)RESET_ANGLE_DEG);
-        return;
-    }
-    resetPIDState();
-    s_filterInitialized        = false;
-    s_pitchDeg = s_rollDeg     = 0.0f;
-    s_manualMode               = false;
-    s_manualLeftSpeed          = 0.0f;
-    s_manualRightSpeed         = 0.0f;
-    s_targetLeftSpeed          = 0.0f;
-    s_targetRightSpeed         = 0.0f;
-    s_status.targetAngle       = TARGET_ANGLE_BASE_DEG;
-    s_status.targetAngleOffset = 0.0f;
-    s_status.steeringOffset    = 0.0f;
-    s_status.pidOutput         = 0.0f;
-    s_status.leftMotorSpeed    = 0.0f;
-    s_status.rightMotorSpeed   = 0.0f;
-    s_status.robotState        = ROBOT_STATE_BALANCING;
-    setDriverEnabled(true);
-    ESP_LOGI(TAG, "Robot re-armed!");
-    printConfig();
-}
-
-/* ═══════════════════════════════════════════════════════
- *  COMMAND
- * ═══════════════════════════════════════════════════════ */
-static void setCommand(Command cmd)
-{
-    if (s_status.robotState == ROBOT_STATE_FALLEN && cmd != CMD_RESET && cmd != CMD_STOP) {
-        ESP_LOGW(TAG, "Ignored: robot FALLEN");
-        return;
-    }
-    switch (cmd) {
-    case CMD_FORWARD:  s_status.targetAngleOffset =  COMMAND_TILT_DEG; s_status.steeringOffset = 0; break;
-    case CMD_BACKWARD: s_status.targetAngleOffset = -COMMAND_TILT_DEG; s_status.steeringOffset = 0; break;
-    case CMD_LEFT:     s_status.steeringOffset = -STEERING_BIAS_HZ; break;
-    case CMD_RIGHT:    s_status.steeringOffset =  STEERING_BIAS_HZ; break;
-    case CMD_STOP:     s_status.targetAngleOffset = 0; s_status.steeringOffset = 0; break;
-    case CMD_RESET:    resetRobot(); break;
-    default: break;
-    }
-}
-
-/* ═══════════════════════════════════════════════════════
- *  SERIAL COMMANDS
- *
- *  Các lệnh hỗ trợ:
- *    forward / backward / left / right / stop / reset
- *    status
- *    pid <Kp> <Ki> <Kd>        — ví dụ: pid 18 0.4 6
- *    trim <deg>                 — bù góc nghiêng tĩnh, ví dụ: trim 1.5
- *    alpha <0.90~0.99>          — đổi filter alpha, ví dụ: alpha 0.97
- *    axis pitch / axis roll
- *    invert angle on/off
- *    invert left on/off
- *    invert right on/off
- *    manual on / manual off
- *    motor <left_hz> <right_hz> — chạy thủ công, ví dụ: motor 200 200
- * ═══════════════════════════════════════════════════════ */
-static void printConfig(void)
-{
-    ESP_LOGI(TAG,
-        "CONFIG axis=%s invertAngle=%d invertL=%d invertR=%d trim=%.1f alpha=%.3f",
-        s_useRollAxis ? "roll" : "pitch",
-        s_invertAngleSign, s_invertLeftDir, s_invertRightDir,
-        (double)s_balanceTrimDeg, (double)s_compAlpha);
-    ESP_LOGI(TAG,
-        "PID Kp=%.2f Ki=%.3f Kd=%.2f  manual=%d",
-        (double)s_kp, (double)s_ki, (double)s_kd, s_manualMode);
-}
-
-static void handleSerialLine(const char *line)
-{
-    char lc[64];
-    size_t n = strlen(line);
-    if (n >= sizeof(lc)) n = sizeof(lc) - 1;
-    for (size_t i = 0; i < n; ++i) lc[i] = (char)tolower((unsigned char)line[i]);
-    lc[n] = '\0';
-
-    float a, b, c;
-
-    if      (strcmp(lc, "forward")  == 0) { setCommand(CMD_FORWARD);  }
-    else if (strcmp(lc, "backward") == 0) { setCommand(CMD_BACKWARD); }
-    else if (strcmp(lc, "left")     == 0) { setCommand(CMD_LEFT);     }
-    else if (strcmp(lc, "right")    == 0) { setCommand(CMD_RIGHT);    }
-    else if (strcmp(lc, "stop")     == 0) { setCommand(CMD_STOP);     }
-    else if (strcmp(lc, "reset")    == 0) { setCommand(CMD_RESET);    }
-    else if (strcmp(lc, "status")   == 0) {
-        printConfig();
-        ESP_LOGI(TAG, "STATE=%s angle=%.2f° pitch=%.2f° roll=%.2f° left=%.0f right=%.0f",
-            robotStateToString(s_status.robotState),
-            (double)s_status.angle, (double)s_status.pitchAngle, (double)s_status.rollAngle,
-            (double)s_status.leftMotorSpeed, (double)s_status.rightMotorSpeed);
-        ESP_LOGI(TAG, "PID target=%.2f err=%.3f int=%.3f out=%.1f",
-            (double)s_status.targetAngle,
-            (double)s_status.pidError,
-            (double)s_status.pidIntegral,
-            (double)s_status.pidOutput);
-        ESP_LOGI(TAG, "WIFI connected=%d ip=%s rssi=%d web=%d clients=%d ssid=%s",
-            s_wifiConnected,
-            s_wifiIpAddress[0] ? s_wifiIpAddress : "-",
-            s_wifiRssi,
-            s_webServerStarted,
-            s_httpActiveClients,
-            ROBOT_WIFI_SSID);
-    }
-    else if (strcmp(lc, "axis pitch") == 0) { s_useRollAxis = false; resetPIDState(); ESP_LOGI(TAG, "axis=pitch"); printConfig(); }
-    else if (strcmp(lc, "axis roll")  == 0) { s_useRollAxis = true;  resetPIDState(); ESP_LOGI(TAG, "axis=roll");  printConfig(); }
-    else if (strcmp(lc, "invert angle on")  == 0) { s_invertAngleSign = true;  resetPIDState(); printConfig(); }
-    else if (strcmp(lc, "invert angle off") == 0) { s_invertAngleSign = false; resetPIDState(); printConfig(); }
-    else if (strcmp(lc, "invert left on")   == 0) { s_invertLeftDir   = true;  printConfig(); }
-    else if (strcmp(lc, "invert left off")  == 0) { s_invertLeftDir   = false; printConfig(); }
-    else if (strcmp(lc, "invert right on")  == 0) { s_invertRightDir  = true;  printConfig(); }
-    else if (strcmp(lc, "invert right off") == 0) { s_invertRightDir  = false; printConfig(); }
-    else if (strcmp(lc, "manual on")  == 0 || strcmp(lc, "balance off") == 0) {
-        s_manualMode = true;  resetPIDState(); printConfig();
-    }
-    else if (strcmp(lc, "manual off") == 0 || strcmp(lc, "balance on") == 0) {
-        s_manualMode = false; s_manualLeftSpeed = 0; s_manualRightSpeed = 0;
-        setMotorSpeed(0, 0); resetPIDState(); printConfig();
-    }
-    else if (sscanf(lc, "pid %f %f %f", &a, &b, &c) == 3) {
-        s_kp = a; s_ki = b; s_kd = c;
-        resetPIDState();
-        ESP_LOGI(TAG, "PID Kp=%.2f Ki=%.3f Kd=%.2f", (double)a, (double)b, (double)c);
-        printConfig();
-    }
-    else if (sscanf(lc, "trim %f", &a) == 1) {
-        s_balanceTrimDeg = clampf(a, -10.0f, 10.0f);
-        resetPIDState();
-        ESP_LOGI(TAG, "trim=%.2f°", (double)s_balanceTrimDeg);
-        printConfig();
-    }
-    else if (sscanf(lc, "alpha %f", &a) == 1) {
-        s_compAlpha = clampf(a, 0.80f, 0.99f);
-        ESP_LOGI(TAG, "filter alpha=%.3f", (double)s_compAlpha);
-        printConfig();
-    }
-    else if (sscanf(lc, "motor %f %f", &a, &b) == 2) {
-        s_manualMode      = true;
-        s_manualLeftSpeed  = clampf(a, -MAX_STEP_HZ, MAX_STEP_HZ);
-        s_manualRightSpeed = clampf(b, -MAX_STEP_HZ, MAX_STEP_HZ);
-        ESP_LOGI(TAG, "manual motor L=%.0f R=%.0f", (double)a, (double)b);
-    }
-    else {
-        ESP_LOGW(TAG,
-            "Unknown: '%s'  | Cmds: forward backward left right stop reset status "
-            "pid <P> <I> <D>  trim <deg>  alpha <0.9~0.99>  axis pitch/roll  "
-            "invert angle/left/right on/off  manual on/off  motor <L> <R>", line);
-    }
-}
-
-static void parseSerialCommand(void)
-{
-    static char buf[64];
-    static size_t len = 0;
-    uint8_t byte;
-
-    while (uart_read_bytes(UART_PORT, &byte, 1, 0) == 1) {
-        if (byte == '\r') continue;
-        if (byte == '\n') {
-            buf[len] = '\0';
-            if (len > 0) handleSerialLine(buf);
-            len = 0;
-            continue;
-        }
-        if (len < sizeof(buf) - 1) buf[len++] = (char)byte;
-        else                        len = 0;
-    }
-}
-
-/* ═══════════════════════════════════════════════════════
- *  DEBUG
- * ═══════════════════════════════════════════════════════ */
-static void printDebugStatus(void)
-{
-    const int64_t now = esp_timer_get_time();
-    if ((now - s_lastDebugPrintUs) < DEBUG_INTERVAL_US) return;
-    s_lastDebugPrintUs = now;
-
-    ESP_LOGI(TAG,
-        "%s angle=%6.2f° target=%5.2f° pid=%7.1f  L=%6.0f R=%6.0f  trim=%.1f",
-        robotStateToString(s_status.robotState),
-        (double)s_status.angle,
-        (double)s_status.targetAngle,
-        (double)s_status.pidOutput,
-        (double)s_status.leftMotorSpeed,
-        (double)s_status.rightMotorSpeed,
-        (double)s_balanceTrimDeg);
-    ESP_LOGI(TAG,
-        "PID detail err=%6.2f int=%7.3f axis=%s invertAngle=%d",
-        (double)s_status.pidError,
-        (double)s_status.pidIntegral,
-        s_useRollAxis ? "roll" : "pitch",
-        s_invertAngleSign);
-}
-
-/* -------------------------------------------------------------------------- */
-/* Wi-Fi / HTTP JSON                                                          */
-/* -------------------------------------------------------------------------- */
-static esp_err_t startWebServer(void);
-static void stopWebServer(void);
-
-static esp_err_t initNvs(void)
+static esp_err_t init_nvs_flash_storage(void)
 {
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -727,412 +251,278 @@ static esp_err_t initNvs(void)
     return err;
 }
 
-static void updateHttpClientCount(void)
+static bool gpio_to_adc1_channel(int gpio, adc_channel_t *channel)
 {
-    if (!s_httpServer) {
-        s_httpActiveClients = 0;
-        return;
-    }
-
-    int clientFds[8] = { 0 };
-    size_t clientCount = sizeof(clientFds) / sizeof(clientFds[0]);
-    if (httpd_get_client_list(s_httpServer, &clientCount, clientFds) == ESP_OK) {
-        s_httpActiveClients = (int)clientCount;
+    switch (gpio) {
+    case 32:
+        *channel = ADC_CHANNEL_4;
+        return true;
+    case 33:
+        *channel = ADC_CHANNEL_5;
+        return true;
+    case 34:
+        *channel = ADC_CHANNEL_6;
+        return true;
+    case 35:
+        *channel = ADC_CHANNEL_7;
+        return true;
+    case 36:
+        *channel = ADC_CHANNEL_0;
+        return true;
+    case 37:
+        *channel = ADC_CHANNEL_1;
+        return true;
+    case 38:
+        *channel = ADC_CHANNEL_2;
+        return true;
+    case 39:
+        *channel = ADC_CHANNEL_3;
+        return true;
+    default:
+        return false;
     }
 }
 
-static char *readRequestBody(httpd_req_t *req)
+static esp_err_t battery_create_calibration(void)
 {
-    if (req->content_len <= 0 || req->content_len > 512) {
-        return NULL;
-    }
-
-    char *body = calloc((size_t)req->content_len + 1U, sizeof(char));
-    if (!body) {
-        return NULL;
-    }
-
-    int total = 0;
-    while (total < req->content_len) {
-        const int received = httpd_req_recv(req, body + total, req->content_len - total);
-        if (received <= 0) {
-            free(body);
-            return NULL;
-        }
-        total += received;
-    }
-
-    body[req->content_len] = '\0';
-    return body;
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+    const adc_cali_curve_fitting_config_t cali_config = {
+        .unit_id = ADC_UNIT_1,
+        .atten = ADC_ATTEN_DB_12,
+        .bitwidth = ADC_BITWIDTH_DEFAULT,
+    };
+    return adc_cali_create_scheme_curve_fitting(&cali_config, &s_battery.cali_handle);
+#elif ADC_CALI_SCHEME_LINE_FITTING_SUPPORTED
+    const adc_cali_line_fitting_config_t cali_config = {
+        .unit_id = ADC_UNIT_1,
+        .atten = ADC_ATTEN_DB_12,
+        .bitwidth = ADC_BITWIDTH_DEFAULT,
+    };
+    return adc_cali_create_scheme_line_fitting(&cali_config, &s_battery.cali_handle);
+#else
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
 }
 
-static void setJsonHeaders(httpd_req_t *req)
+static esp_err_t battery_monitor_init(void)
 {
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-}
+    memset(&s_battery, 0, sizeof(s_battery));
 
-static esp_err_t sendJsonResponse(httpd_req_t *req, cJSON *root, const char *status)
-{
-    char *payload = cJSON_PrintUnformatted(root);
-    if (!payload) {
-        cJSON_Delete(root);
-        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "json encode failed");
-    }
-
-    setJsonHeaders(req);
-    if (status) {
-        httpd_resp_set_status(req, status);
-    }
-    const esp_err_t err = httpd_resp_send(req, payload, HTTPD_RESP_USE_STRLEN);
-    cJSON_free(payload);
-    cJSON_Delete(root);
-    return err;
-}
-
-static cJSON *buildStatusJson(void)
-{
-    const RobotStatus status = s_status;
-
-    cJSON *root = cJSON_CreateObject();
-    if (!root) {
-        return NULL;
-    }
-
-    cJSON_AddStringToObject(root, "robotState", robotStateToString(status.robotState));
-    cJSON_AddNumberToObject(root, "angle", status.angle);
-    cJSON_AddNumberToObject(root, "pitchAngle", status.pitchAngle);
-    cJSON_AddNumberToObject(root, "rollAngle", status.rollAngle);
-    cJSON_AddNumberToObject(root, "targetAngle", status.targetAngle);
-    cJSON_AddNumberToObject(root, "targetAngleOffset", status.targetAngleOffset);
-    cJSON_AddNumberToObject(root, "steeringOffset", status.steeringOffset);
-    cJSON_AddNumberToObject(root, "pidError", status.pidError);
-    cJSON_AddNumberToObject(root, "pidIntegral", status.pidIntegral);
-    cJSON_AddNumberToObject(root, "pidOutput", status.pidOutput);
-    cJSON_AddNumberToObject(root, "leftMotorSpeed", status.leftMotorSpeed);
-    cJSON_AddNumberToObject(root, "rightMotorSpeed", status.rightMotorSpeed);
-    cJSON_AddNumberToObject(root, "accelXG", status.accelXG);
-    cJSON_AddNumberToObject(root, "accelYG", status.accelYG);
-    cJSON_AddNumberToObject(root, "accelZG", status.accelZG);
-    cJSON_AddNumberToObject(root, "gyroXDps", status.gyroXDps);
-    cJSON_AddNumberToObject(root, "gyroYDps", status.gyroYDps);
-    cJSON_AddNumberToObject(root, "gyroZDps", status.gyroZDps);
-
-    cJSON *control = cJSON_AddObjectToObject(root, "control");
-    if (control) {
-        cJSON_AddBoolToObject(control, "manualMode", s_manualMode);
-        cJSON_AddStringToObject(control, "axis", s_useRollAxis ? "roll" : "pitch");
-        cJSON_AddNumberToObject(control, "kp", s_kp);
-        cJSON_AddNumberToObject(control, "ki", s_ki);
-        cJSON_AddNumberToObject(control, "kd", s_kd);
-        cJSON_AddNumberToObject(control, "trim", s_balanceTrimDeg);
-        cJSON_AddNumberToObject(control, "alpha", s_compAlpha);
-        cJSON_AddBoolToObject(control, "invertAngle", s_invertAngleSign);
-        cJSON_AddBoolToObject(control, "invertLeft", s_invertLeftDir);
-        cJSON_AddBoolToObject(control, "invertRight", s_invertRightDir);
-    }
-
-    cJSON *wifi = cJSON_AddObjectToObject(root, "wifi");
-    if (wifi) {
-        cJSON_AddBoolToObject(wifi, "connected", s_wifiConnected);
-        cJSON_AddBoolToObject(wifi, "webServerStarted", s_webServerStarted);
-        cJSON_AddNumberToObject(wifi, "rssi", s_wifiRssi);
-        cJSON_AddNumberToObject(wifi, "httpClients", s_httpActiveClients);
-        cJSON_AddStringToObject(wifi, "ip", s_wifiIpAddress[0] ? s_wifiIpAddress : "");
-        cJSON_AddStringToObject(wifi, "ssid", ROBOT_WIFI_SSID);
-    }
-
-    return root;
-}
-
-static esp_err_t sendStatusResponse(httpd_req_t *req)
-{
-    cJSON *root = buildStatusJson();
-    if (!root) {
-        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "json alloc failed");
-    }
-    return sendJsonResponse(req, root, "200 OK");
-}
-
-static esp_err_t httpRootHandler(httpd_req_t *req)
-{
-    httpd_resp_set_type(req, "text/plain");
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-    return httpd_resp_sendstr(req,
-        "Balance robot firmware\n"
-        "GET  /api/status\n"
-        "POST /api/command  {\"cmd\":\"forward\"}\n"
-        "POST /api/pid      {\"kp\":18,\"ki\":0.4,\"kd\":6}\n"
-        "POST /api/config   {\"trim\":0.5,\"axis\":\"pitch\"}\n");
-}
-
-static esp_err_t httpStatusHandler(httpd_req_t *req)
-{
-    updateHttpClientCount();
-    return sendStatusResponse(req);
-}
-
-static esp_err_t httpCommandHandler(httpd_req_t *req)
-{
-    char *body = readRequestBody(req);
-    if (!body) {
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid body");
-    }
-
-    cJSON *root = cJSON_Parse(body);
-    if (root) {
-        const cJSON *cmd = cJSON_GetObjectItemCaseSensitive(root, "cmd");
-        if (cJSON_IsString(cmd) && cmd->valuestring) {
-            handleSerialLine(cmd->valuestring);
-        } else {
-            cJSON_Delete(root);
-            free(body);
-            return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "missing cmd");
-        }
-        cJSON_Delete(root);
-    } else {
-        handleSerialLine(body);
-    }
-
-    free(body);
-    updateHttpClientCount();
-    return sendStatusResponse(req);
-}
-
-static esp_err_t httpPidHandler(httpd_req_t *req)
-{
-    char *body = readRequestBody(req);
-    if (!body) {
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid body");
-    }
-
-    cJSON *root = cJSON_Parse(body);
-    free(body);
-    if (!root) {
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid json");
-    }
-
-    const cJSON *kp = cJSON_GetObjectItemCaseSensitive(root, "kp");
-    const cJSON *ki = cJSON_GetObjectItemCaseSensitive(root, "ki");
-    const cJSON *kd = cJSON_GetObjectItemCaseSensitive(root, "kd");
-    if (!cJSON_IsNumber(kp) || !cJSON_IsNumber(ki) || !cJSON_IsNumber(kd)) {
-        cJSON_Delete(root);
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "kp/ki/kd required");
-    }
-
-    s_kp = (float)kp->valuedouble;
-    s_ki = (float)ki->valuedouble;
-    s_kd = (float)kd->valuedouble;
-    resetPIDState();
-    printConfig();
-
-    cJSON_Delete(root);
-    updateHttpClientCount();
-    return sendStatusResponse(req);
-}
-
-static esp_err_t httpConfigHandler(httpd_req_t *req)
-{
-    char *body = readRequestBody(req);
-    if (!body) {
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid body");
-    }
-
-    cJSON *root = cJSON_Parse(body);
-    free(body);
-    if (!root) {
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid json");
-    }
-
-    const cJSON *trim = cJSON_GetObjectItemCaseSensitive(root, "trim");
-    if (cJSON_IsNumber(trim)) {
-        s_balanceTrimDeg = clampf((float)trim->valuedouble, -10.0f, 10.0f);
-        resetPIDState();
-    }
-
-    const cJSON *alpha = cJSON_GetObjectItemCaseSensitive(root, "alpha");
-    if (cJSON_IsNumber(alpha)) {
-        s_compAlpha = clampf((float)alpha->valuedouble, 0.80f, 0.99f);
-    }
-
-    const cJSON *axis = cJSON_GetObjectItemCaseSensitive(root, "axis");
-    if (cJSON_IsString(axis) && axis->valuestring) {
-        s_useRollAxis = (strcasecmp(axis->valuestring, "roll") == 0);
-        resetPIDState();
-    }
-
-    const cJSON *invertAngle = cJSON_GetObjectItemCaseSensitive(root, "invertAngle");
-    if (cJSON_IsBool(invertAngle)) {
-        s_invertAngleSign = cJSON_IsTrue(invertAngle);
-        resetPIDState();
-    }
-
-    const cJSON *invertLeft = cJSON_GetObjectItemCaseSensitive(root, "invertLeft");
-    if (cJSON_IsBool(invertLeft)) {
-        s_invertLeftDir = cJSON_IsTrue(invertLeft);
-    }
-
-    const cJSON *invertRight = cJSON_GetObjectItemCaseSensitive(root, "invertRight");
-    if (cJSON_IsBool(invertRight)) {
-        s_invertRightDir = cJSON_IsTrue(invertRight);
-    }
-
-    const cJSON *manual = cJSON_GetObjectItemCaseSensitive(root, "manual");
-    if (cJSON_IsBool(manual)) {
-        s_manualMode = cJSON_IsTrue(manual);
-        if (!s_manualMode) {
-            s_manualLeftSpeed = 0.0f;
-            s_manualRightSpeed = 0.0f;
-            setMotorSpeed(0.0f, 0.0f);
-            resetPIDState();
-        }
-    }
-
-    const cJSON *leftMotor = cJSON_GetObjectItemCaseSensitive(root, "leftMotor");
-    const cJSON *rightMotor = cJSON_GetObjectItemCaseSensitive(root, "rightMotor");
-    if (cJSON_IsNumber(leftMotor) && cJSON_IsNumber(rightMotor)) {
-        s_manualMode = true;
-        s_manualLeftSpeed = clampf((float)leftMotor->valuedouble, -MAX_STEP_HZ, MAX_STEP_HZ);
-        s_manualRightSpeed = clampf((float)rightMotor->valuedouble, -MAX_STEP_HZ, MAX_STEP_HZ);
-    }
-
-    cJSON_Delete(root);
-    printConfig();
-    updateHttpClientCount();
-    return sendStatusResponse(req);
-}
-
-static esp_err_t startWebServer(void)
-{
-    if (s_httpServer) {
-        s_webServerStarted = true;
+    if (ROBOT_BATTERY_ADC_PIN < 0) {
+        ESP_LOGW(TAG, "Battery monitor disabled: ADC pin < 0");
         return ESP_OK;
     }
 
-    httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.server_port = WEB_SERVER_PORT;
-    config.max_uri_handlers = 8;
-    config.stack_size = 8192;
-    config.lru_purge_enable = true;
+    if (!gpio_to_adc1_channel(ROBOT_BATTERY_ADC_PIN, &s_battery.channel)) {
+        ESP_LOGW(TAG, "Battery monitor disabled: GPIO %d is not ADC1", ROBOT_BATTERY_ADC_PIN);
+        return ESP_OK;
+    }
 
-    ESP_RETURN_ON_ERROR(httpd_start(&s_httpServer, &config), TAG, "httpd start failed");
+    const adc_oneshot_unit_init_cfg_t unit_config = {
+        .unit_id = ADC_UNIT_1,
+        .ulp_mode = ADC_ULP_MODE_DISABLE,
+    };
+    ESP_RETURN_ON_ERROR(adc_oneshot_new_unit(&unit_config, &s_battery.unit_handle), TAG, "adc unit init failed");
 
-    static const httpd_uri_t rootUri = {
-        .uri = "/",
-        .method = HTTP_GET,
-        .handler = httpRootHandler,
-        .user_ctx = NULL,
+    const adc_oneshot_chan_cfg_t channel_config = {
+        .atten = ADC_ATTEN_DB_12,
+        .bitwidth = ADC_BITWIDTH_DEFAULT,
     };
-    static const httpd_uri_t statusUri = {
-        .uri = "/api/status",
-        .method = HTTP_GET,
-        .handler = httpStatusHandler,
-        .user_ctx = NULL,
-    };
-    static const httpd_uri_t commandUri = {
-        .uri = "/api/command",
-        .method = HTTP_POST,
-        .handler = httpCommandHandler,
-        .user_ctx = NULL,
-    };
-    static const httpd_uri_t pidUri = {
-        .uri = "/api/pid",
-        .method = HTTP_POST,
-        .handler = httpPidHandler,
-        .user_ctx = NULL,
-    };
-    static const httpd_uri_t configUri = {
-        .uri = "/api/config",
-        .method = HTTP_POST,
-        .handler = httpConfigHandler,
-        .user_ctx = NULL,
-    };
+    ESP_RETURN_ON_ERROR(
+        adc_oneshot_config_channel(s_battery.unit_handle, s_battery.channel, &channel_config),
+        TAG,
+        "adc channel config failed");
 
-    ESP_RETURN_ON_ERROR(httpd_register_uri_handler(s_httpServer, &rootUri), TAG, "root uri");
-    ESP_RETURN_ON_ERROR(httpd_register_uri_handler(s_httpServer, &statusUri), TAG, "status uri");
-    ESP_RETURN_ON_ERROR(httpd_register_uri_handler(s_httpServer, &commandUri), TAG, "command uri");
-    ESP_RETURN_ON_ERROR(httpd_register_uri_handler(s_httpServer, &pidUri), TAG, "pid uri");
-    ESP_RETURN_ON_ERROR(httpd_register_uri_handler(s_httpServer, &configUri), TAG, "config uri");
+    if (battery_create_calibration() == ESP_OK) {
+        s_battery.calibrated = true;
+    } else {
+        ESP_LOGW(TAG, "ADC calibration unavailable, using raw conversion fallback");
+    }
 
-    s_webServerStarted = true;
-    ESP_LOGI(TAG, "HTTP server started on port %d", WEB_SERVER_PORT);
+    s_battery.enabled = true;
     return ESP_OK;
 }
 
-static void stopWebServer(void)
+static esp_err_t battery_monitor_read(float *voltage_v, int *percent)
 {
-    if (s_httpServer) {
-        httpd_stop(s_httpServer);
-        s_httpServer = NULL;
+    if (!s_battery.enabled) {
+        *voltage_v = 0.0f;
+        *percent = 0;
+        return ESP_OK;
     }
-    s_httpActiveClients = 0;
-    s_webServerStarted = false;
+
+    int raw = 0;
+    ESP_RETURN_ON_ERROR(adc_oneshot_read(s_battery.unit_handle, s_battery.channel, &raw), TAG, "adc read failed");
+
+    int adc_mv = 0;
+    if (s_battery.calibrated) {
+        ESP_RETURN_ON_ERROR(adc_cali_raw_to_voltage(s_battery.cali_handle, raw, &adc_mv), TAG, "adc cali failed");
+    } else {
+        adc_mv = (raw * 3300) / 4095;
+    }
+
+    const float battery_mv = ((float)adc_mv * (float)ROBOT_BATTERY_DIVIDER_X100) / 100.0f;
+    *voltage_v = battery_mv / 1000.0f;
+
+    const float normalized =
+        (battery_mv - (float)ROBOT_BATTERY_MIN_MV) /
+        ((float)ROBOT_BATTERY_MAX_MV - (float)ROBOT_BATTERY_MIN_MV);
+    *percent = (int)lroundf(clampf(normalized, 0.0f, 1.0f) * 100.0f);
+    return ESP_OK;
 }
 
-static void updateWifiRssi(void)
+static float compute_balance_angle_deg(const imu_mpu6050_sample_t *sample)
 {
-    const int64_t now = esp_timer_get_time();
-    if ((now - s_lastWifiRssiRefreshUs) < WIFI_RSSI_REFRESH_US) {
-        return;
+    float angle = ROBOT_BALANCE_USE_ROLL ? sample->roll_deg : sample->pitch_deg;
+    if (ROBOT_INVERT_BALANCE_SIGN) {
+        angle = -angle;
     }
-    s_lastWifiRssiRefreshUs = now;
-
-    if (!s_wifiConnected) {
-        s_wifiRssi = 0;
-        return;
-    }
-
-    wifi_ap_record_t apInfo;
-    if (esp_wifi_sta_get_ap_info(&apInfo) == ESP_OK) {
-        s_wifiRssi = apInfo.rssi;
-    }
+    return angle;
 }
 
-static void wifiEventHandler(void *arg, esp_event_base_t eventBase, int32_t eventId, void *eventData)
+static float compute_balance_rate_dps(const imu_mpu6050_sample_t *sample)
+{
+    float rate = ROBOT_BALANCE_USE_ROLL ? sample->roll_rate_dps : sample->pitch_rate_dps;
+    if (ROBOT_INVERT_BALANCE_SIGN) {
+        rate = -rate;
+    }
+    return rate;
+}
+
+static void on_mqtt_command(const robot_command_t *command, void *context)
+{
+    robot_app_state_t *app = (robot_app_state_t *)context;
+    xSemaphoreTake(app->lock, portMAX_DELAY);
+    app->command = *command;
+    xSemaphoreGive(app->lock);
+}
+
+static void on_mqtt_pid(bool angle_pid, const robot_pid_gains_t *pid, void *context)
+{
+    robot_app_state_t *app = (robot_app_state_t *)context;
+    xSemaphoreTake(app->lock, portMAX_DELAY);
+    if (angle_pid) {
+        app->pending_angle_pid = *pid;
+        app->pending_angle_pid_valid = true;
+    } else {
+        app->pending_speed_pid = *pid;
+        app->pending_speed_pid_valid = true;
+    }
+    xSemaphoreGive(app->lock);
+}
+
+static void on_mqtt_connection(bool connected, void *context)
+{
+    robot_app_state_t *app = (robot_app_state_t *)context;
+    xSemaphoreTake(app->lock, portMAX_DELAY);
+    app->mqtt_connected = connected;
+    xSemaphoreGive(app->lock);
+}
+
+static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t event_id, void *event_data)
 {
     (void)arg;
 
-    if (eventBase == WIFI_EVENT && eventId == WIFI_EVENT_STA_START) {
-        ESP_LOGI(TAG, "Wi-Fi start, connecting to %s", ROBOT_WIFI_SSID);
-        const esp_err_t err = esp_wifi_connect();
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "esp_wifi_connect failed: %s", esp_err_to_name(err));
+    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
+        if (s_wifi.has_sta_config) {
+            ESP_LOGI(
+                TAG,
+                "Wi-Fi start, connecting to %s",
+                s_wifi.configured_ssid[0] != '\0' ? s_wifi.configured_ssid : "<saved-profile>");
+            ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_connect());
+        } else if (smartconfig_enabled()) {
+            start_smartconfig_if_needed("no Wi-Fi profile configured");
+        } else {
+            ESP_LOGW(TAG, "Wi-Fi start skipped: no saved profile and SmartConfig disabled");
         }
         return;
     }
 
-    if (eventBase == WIFI_EVENT && eventId == WIFI_EVENT_STA_DISCONNECTED) {
-        const wifi_event_sta_disconnected_t *event = (const wifi_event_sta_disconnected_t *)eventData;
-        s_wifiConnected = false;
-        s_wifiRssi = 0;
-        s_wifiIpAddress[0] = '\0';
-        stopWebServer();
-        ESP_LOGW(TAG, "Wi-Fi disconnected, reason=%d. Reconnecting...", event ? event->reason : -1);
-        const esp_err_t err = esp_wifi_connect();
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "esp_wifi_connect failed: %s", esp_err_to_name(err));
+    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        const wifi_event_sta_disconnected_t *event = (const wifi_event_sta_disconnected_t *)event_data;
+        lock_state();
+        s_app.wifi_connected = false;
+        s_app.wifi_rssi = 0;
+        unlock_state();
+        ESP_LOGW(
+            TAG,
+            "Wi-Fi disconnected, reason=%d, retry=%lu/%d",
+            event != NULL ? event->reason : -1,
+            (unsigned long)(s_wifi.reconnect_attempts + 1U),
+            ROBOT_WIFI_RETRY_BEFORE_SMARTCONFIG);
+
+        if (s_wifi.smartconfig_running) {
+            return;
+        }
+
+        if (!s_wifi.has_sta_config) {
+            start_smartconfig_if_needed("missing Wi-Fi profile");
+            return;
+        }
+
+        s_wifi.reconnect_attempts++;
+        if (smartconfig_enabled() && s_wifi.reconnect_attempts >= ROBOT_WIFI_RETRY_BEFORE_SMARTCONFIG) {
+            start_smartconfig_if_needed("reconnect retries exceeded");
+            return;
+        }
+
+        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_connect());
+        return;
+    }
+
+    if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
+        const ip_event_got_ip_t *event = (const ip_event_got_ip_t *)event_data;
+        lock_state();
+        s_app.wifi_connected = true;
+        unlock_state();
+        s_wifi.reconnect_attempts = 0;
+        ESP_LOGI(TAG, "Wi-Fi connected, IP=" IPSTR, IP2STR(&event->ip_info.ip));
+        return;
+    }
+
+    if (event_base == SC_EVENT && event_id == SC_EVENT_SCAN_DONE) {
+        ESP_LOGI(TAG, "SmartConfig scan done");
+        return;
+    }
+
+    if (event_base == SC_EVENT && event_id == SC_EVENT_FOUND_CHANNEL) {
+        ESP_LOGI(TAG, "SmartConfig channel found");
+        return;
+    }
+
+    if (event_base == SC_EVENT && event_id == SC_EVENT_GOT_SSID_PSWD) {
+        const smartconfig_event_got_ssid_pswd_t *event = (const smartconfig_event_got_ssid_pswd_t *)event_data;
+        wifi_config_t wifi_config = { 0 };
+
+        if (event == NULL) {
+            return;
+        }
+
+        memcpy(wifi_config.sta.ssid, event->ssid, sizeof(wifi_config.sta.ssid));
+        memcpy(wifi_config.sta.password, event->password, sizeof(wifi_config.sta.password));
+        wifi_config.sta.bssid_set = event->bssid_set;
+        if (wifi_config.sta.bssid_set) {
+            memcpy(wifi_config.sta.bssid, event->bssid, sizeof(wifi_config.sta.bssid));
+        }
+        fill_wifi_security_defaults(&wifi_config);
+
+        if (apply_wifi_config(&wifi_config, "smartconfig") == ESP_OK) {
+            queue_event("wifi_configured", "Received Wi-Fi credentials from phone");
+            ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_disconnect());
+            ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_connect());
         }
         return;
     }
 
-    if (eventBase == IP_EVENT && eventId == IP_EVENT_STA_GOT_IP) {
-        const ip_event_got_ip_t *event = (const ip_event_got_ip_t *)eventData;
-        s_wifiConnected = true;
-        snprintf(s_wifiIpAddress, sizeof(s_wifiIpAddress), IPSTR, IP2STR(&event->ip_info.ip));
-        ESP_LOGI(TAG, "Wi-Fi connected, IP=%s", s_wifiIpAddress);
-        if (startWebServer() != ESP_OK) {
-            ESP_LOGE(TAG, "Failed to start HTTP server");
-        }
+    if (event_base == SC_EVENT && event_id == SC_EVENT_SEND_ACK_DONE) {
+        ESP_LOGI(TAG, "SmartConfig completed");
+        stop_smartconfig();
     }
 }
 
-static esp_err_t initWifi(void)
+static esp_err_t wifi_init_sta(void)
 {
-    if (ROBOT_WIFI_SSID[0] == '\0') {
-        ESP_LOGW(TAG, "Wi-Fi skipped: SSID is empty");
-        return ESP_OK;
-    }
+    memset(&s_wifi, 0, sizeof(s_wifi));
 
     esp_err_t err = esp_netif_init();
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
@@ -1146,207 +536,682 @@ static esp_err_t initWifi(void)
 
     esp_netif_create_default_wifi_sta();
 
-    wifi_init_config_t wifiInit = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_RETURN_ON_ERROR(esp_wifi_init(&wifiInit), TAG, "wifi init failed");
-    ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifiEventHandler, NULL), TAG, "wifi event register failed");
-    ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &wifiEventHandler, NULL), TAG, "ip event register failed");
+    const wifi_init_config_t wifi_init_config = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_RETURN_ON_ERROR(esp_wifi_init(&wifi_init_config), TAG, "esp_wifi_init failed");
+    ESP_RETURN_ON_ERROR(
+        esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL),
+        TAG,
+        "wifi handler register failed");
+    ESP_RETURN_ON_ERROR(
+        esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &wifi_event_handler, NULL),
+        TAG,
+        "ip handler register failed");
+    ESP_RETURN_ON_ERROR(
+        esp_event_handler_register(SC_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL),
+        TAG,
+        "smartconfig handler register failed");
 
-    wifi_config_t wifiConfig = { 0 };
-    snprintf((char *)wifiConfig.sta.ssid, sizeof(wifiConfig.sta.ssid), "%s", ROBOT_WIFI_SSID);
-    snprintf((char *)wifiConfig.sta.password, sizeof(wifiConfig.sta.password), "%s", ROBOT_WIFI_PASSWORD);
-    wifiConfig.sta.threshold.authmode = WIFI_AUTH_OPEN;
-    wifiConfig.sta.pmf_cfg.capable = true;
-    wifiConfig.sta.pmf_cfg.required = false;
+    ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_FLASH), TAG, "set storage failed");
+    ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "set mode failed");
+    ESP_RETURN_ON_ERROR(esp_wifi_set_ps(WIFI_PS_NONE), TAG, "set power save failed");
 
-    ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG, "wifi storage failed");
-    ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "wifi mode failed");
-    ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &wifiConfig), TAG, "wifi config failed");
-    ESP_RETURN_ON_ERROR(esp_wifi_set_ps(WIFI_PS_NONE), TAG, "wifi ps failed");
-    ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "wifi start failed");
-    ESP_LOGI(TAG, "Wi-Fi init done, waiting for connection...");
-    return ESP_OK;
-}
-
-/* ═══════════════════════════════════════════════════════
- *  INIT
- * ═══════════════════════════════════════════════════════ */
-static esp_err_t initSerial(void)
-{
-    const uart_config_t uc = {
-        .baud_rate  = SERIAL_BAUD,
-        .data_bits  = UART_DATA_8_BITS,
-        .parity     = UART_PARITY_DISABLE,
-        .stop_bits  = UART_STOP_BITS_1,
-        .flow_ctrl  = UART_HW_FLOWCTRL_DISABLE,
-        .source_clk = UART_SCLK_APB,
-    };
-    ESP_RETURN_ON_ERROR(uart_param_config(UART_PORT, &uc), TAG, "uart param");
-    ESP_RETURN_ON_ERROR(uart_driver_install(UART_PORT, 1024, 0, 0, NULL, 0), TAG, "uart install");
-    ESP_RETURN_ON_ERROR(uart_set_pin(UART_PORT, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE,
-                                     UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE), TAG, "uart pin");
-    return ESP_OK;
-}
-
-static esp_err_t initMotors(void)
-{
-    const gpio_config_t gc = {
-        .pin_bit_mask = (1ULL << PIN_ENABLE) | (1ULL << PIN_LEFT_DIR) | (1ULL << PIN_RIGHT_DIR),
-        .mode         = GPIO_MODE_OUTPUT,
-        .pull_up_en   = GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type    = GPIO_INTR_DISABLE,
-    };
-    ESP_RETURN_ON_ERROR(gpio_config(&gc), TAG, "motor gpio");
-    gpio_set_level(PIN_LEFT_DIR,  0);
-    gpio_set_level(PIN_RIGHT_DIR, 0);
-    gpio_set_level(PIN_ENABLE,    1);   /* disabled */
-    configureMotorChannel(LEFT_TIMER,  LEFT_CHANNEL,  PIN_LEFT_STEP);
-    configureMotorChannel(RIGHT_TIMER, RIGHT_CHANNEL, PIN_RIGHT_STEP);
-    return ESP_OK;
-}
-
-/* ═══════════════════════════════════════════════════════
- *  MAIN LOOP
- * ═══════════════════════════════════════════════════════ */
-static void loopBody(void)
-{
-    MpuSample sample;
-
-    if (readMPU6050(&sample) != ESP_OK) {
-        enterFallenState("MPU read error");
-        return;
-    }
-
-    updateAngle(&sample);
-
-    /* Safety: robot ngã quá xa */
-    if (fabsf(s_status.angle) > SAFETY_ANGLE_DEG) {
-        enterFallenState("safety angle exceeded");
-        return;
-    }
-
-    if (s_status.robotState == ROBOT_STATE_FALLEN) {
-        return;
-    }
-
-    /* Balance mode */
-    if (s_status.robotState == ROBOT_STATE_BALANCING) {
-        if (s_manualMode) {
-            setMotorSpeed(s_manualLeftSpeed, s_manualRightSpeed);
+    wifi_config_t saved_wifi_config = { 0 };
+    if (esp_wifi_get_config(WIFI_IF_STA, &saved_wifi_config) == ESP_OK &&
+        wifi_config_has_ssid(&saved_wifi_config)) {
+        ESP_RETURN_ON_ERROR(apply_wifi_config(&saved_wifi_config, "flash"), TAG, "apply saved Wi-Fi failed");
+    } else {
+        wifi_config_t compile_time_wifi_config = { 0 };
+        if (build_compile_time_wifi_config(&compile_time_wifi_config)) {
+            ESP_RETURN_ON_ERROR(
+                apply_wifi_config(&compile_time_wifi_config, "menuconfig"),
+                TAG,
+                "apply compile-time Wi-Fi failed");
         } else {
-            const float base  = computePID();
-            const float left  = base + s_status.steeringOffset;
-            const float right = base - s_status.steeringOffset;
-            setMotorSpeed(left, right);
-        }
-        updateMotors();
-    } else {
-        stopMotors();
-    }
-}
-
-static void loopTimerCallback(void *arg)
-{
-    (void)arg;
-    if (s_balanceTaskHandle) {
-        xTaskNotifyGive(s_balanceTaskHandle);
-    }
-}
-
-static void setup(void)
-{
-    setvbuf(stdout, NULL, _IONBF, 0);
-
-    ESP_ERROR_CHECK(initSerial());
-    ESP_ERROR_CHECK(initMotors());
-    ESP_ERROR_CHECK(initMPU6050());
-    ESP_ERROR_CHECK(calibrateMPU6050());
-
-    MpuSample sample;
-    ESP_ERROR_CHECK(readMPU6050(&sample));
-    updateAngle(&sample);
-
-    resetPIDState();
-    s_status.targetAngle       = TARGET_ANGLE_BASE_DEG;
-    s_status.targetAngleOffset = 0.0f;
-    s_status.steeringOffset    = 0.0f;
-    s_status.robotState        = ROBOT_STATE_BALANCING;
-    s_wifiConnected            = false;
-    s_webServerStarted         = false;
-    s_wifiRssi                 = 0;
-    s_httpActiveClients        = 0;
-    s_wifiIpAddress[0]         = '\0';
-    setDriverEnabled(true);
-
-    esp_err_t err = initNvs();
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "NVS init failed: %s", esp_err_to_name(err));
-    } else {
-        err = initWifi();
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "Wi-Fi init failed: %s", esp_err_to_name(err));
+            ESP_LOGW(TAG, "No saved Wi-Fi profile found; waiting for SmartConfig from phone");
         }
     }
 
-    ESP_LOGI(TAG, "=== Balance Robot Ready ===");
-    ESP_LOGI(TAG, "Pins EN=%d | L step=%d dir=%d | R step=%d dir=%d | IMU sda=%d scl=%d",
-             PIN_ENABLE, PIN_LEFT_STEP, PIN_LEFT_DIR, PIN_RIGHT_STEP, PIN_RIGHT_DIR,
-             PIN_MPU_SDA, PIN_MPU_SCL);
-    printConfig();
-    ESP_LOGI(TAG, "Commands: pid <P> <I> <D>  trim <deg>  reset  status  ...");
+    ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "wifi start failed");
+    return ESP_OK;
 }
 
-static void loop(void)
+static void refresh_wifi_rssi(void)
 {
-    loopBody();
+    bool wifi_connected = false;
+
+    lock_state();
+    wifi_connected = s_app.wifi_connected;
+    unlock_state();
+
+    if (!wifi_connected) {
+        lock_state();
+        s_app.wifi_rssi = 0;
+        unlock_state();
+        return;
+    }
+
+    wifi_ap_record_t ap_info;
+    if (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK) {
+        lock_state();
+        s_app.wifi_rssi = ap_info.rssi;
+        unlock_state();
+    }
 }
 
-static void balanceTask(void *arg)
+static telemetry_status_t snapshot_status(void)
+{
+    telemetry_status_t status = { 0 };
+
+    lock_state();
+    status.balance_angle_deg = s_app.balance_angle_deg;
+    status.balance_rate_dps = s_app.balance_rate_dps;
+    status.pitch_deg = s_app.imu.pitch_deg;
+    status.roll_deg = s_app.imu.roll_deg;
+    status.accel_pitch_deg = s_app.imu.accel_pitch_deg;
+    status.accel_roll_deg = s_app.imu.accel_roll_deg;
+    status.pitch_rate_dps = s_app.imu.pitch_rate_dps;
+    status.roll_rate_dps = s_app.imu.roll_rate_dps;
+    status.target_angle_deg = s_app.target_angle_deg;
+    status.balance_trim_deg = s_app.balance_trim_deg;
+    status.left_output = s_app.left_output;
+    status.right_output = s_app.right_output;
+    status.speed_percent = s_app.speed_percent;
+    status.battery_voltage_v = s_app.battery_voltage_v;
+    status.battery_percent = s_app.battery_percent;
+    status.wifi_rssi = s_app.wifi_rssi;
+    status.wifi_connected = s_app.wifi_connected;
+    status.mqtt_connected = s_app.mqtt_connected;
+    status.imu_ready = s_app.imu_ready;
+    status.controller_armed = s_app.controller_armed;
+    status.fall_detected = s_app.fall_detected;
+    unlock_state();
+
+    return status;
+}
+
+static bool take_pending_event(robot_event_message_t *event)
+{
+    bool has_event = false;
+
+    lock_state();
+    if (s_app.pending_event_valid) {
+        *event = s_app.pending_event;
+        s_app.pending_event_valid = false;
+        has_event = true;
+    }
+    unlock_state();
+
+    return has_event;
+}
+
+static void take_control_updates(control_updates_snapshot_t *snapshot)
+{
+    memset(snapshot, 0, sizeof(*snapshot));
+
+    lock_state();
+    snapshot->command = s_app.command;
+    snapshot->angle_pid_valid = s_app.pending_angle_pid_valid;
+    snapshot->speed_pid_valid = s_app.pending_speed_pid_valid;
+    snapshot->angle_pid = s_app.pending_angle_pid;
+    snapshot->speed_pid = s_app.pending_speed_pid;
+    s_app.pending_angle_pid_valid = false;
+    s_app.pending_speed_pid_valid = false;
+    s_app.command.has_balance_trim = false;
+    s_app.command.has_balance_trim_delta = false;
+    s_app.command.capture_balance_trim = false;
+    s_app.command.arm_request_pending = false;
+    unlock_state();
+}
+
+static void update_control_state(
+    const imu_mpu6050_sample_t *sample,
+    float balance_angle_deg,
+    float balance_rate_dps,
+    const robot_motor_output_t *output,
+    bool imu_ready)
+{
+    lock_state();
+    s_app.imu.pitch_deg = sample->pitch_deg;
+    s_app.imu.roll_deg = sample->roll_deg;
+    s_app.imu.accel_pitch_deg = sample->accel_pitch_deg;
+    s_app.imu.accel_roll_deg = sample->accel_roll_deg;
+    s_app.imu.pitch_rate_dps = sample->pitch_rate_dps;
+    s_app.imu.roll_rate_dps = sample->roll_rate_dps;
+    s_app.imu.accel_x_g = sample->accel_x_g;
+    s_app.imu.accel_y_g = sample->accel_y_g;
+    s_app.imu.accel_z_g = sample->accel_z_g;
+    s_app.imu.gyro_x_dps = sample->gyro_x_dps;
+    s_app.imu.gyro_y_dps = sample->gyro_y_dps;
+    s_app.imu.gyro_z_dps = sample->gyro_z_dps;
+    s_app.balance_angle_deg = balance_angle_deg;
+    s_app.balance_rate_dps = balance_rate_dps;
+    s_app.target_angle_deg = output->target_angle_deg;
+    s_app.balance_trim_deg = balance_controller_get_balance_trim(&s_controller);
+    s_app.speed_percent = output->speed_percent;
+    s_app.left_output = output->left_norm;
+    s_app.right_output = output->right_norm;
+    s_app.imu_ready = imu_ready;
+    s_app.controller_armed = output->armed;
+    s_app.fall_detected = output->fall_detected;
+
+    if (output->fall_detected_now) {
+        queue_event_locked("fall_detected", "Tilt exceeded safety threshold, motors stopped");
+    }
+    if (output->rearmed_now) {
+        queue_event_locked("rearmed", "Robot returned within safe tilt and rearmed");
+    }
+    unlock_state();
+}
+
+static void update_battery_state(void)
+{
+    float voltage_v = 0.0f;
+    int percent = 0;
+    if (battery_monitor_read(&voltage_v, &percent) != ESP_OK) {
+        return;
+    }
+
+    lock_state();
+    s_app.battery_voltage_v = voltage_v;
+    s_app.battery_percent = percent;
+    unlock_state();
+}
+
+static void apply_balance_trim_command(const robot_command_t *command, float balance_angle_deg)
+{
+    if (command == NULL) {
+        return;
+    }
+
+    bool trim_changed = false;
+    const char *event_type = "trim_updated";
+    const char *event_label = "set";
+
+    if (command->has_balance_trim) {
+        balance_controller_set_balance_trim(&s_controller, command->balance_trim_deg);
+        trim_changed = true;
+        event_type = "trim_set";
+        event_label = "set";
+    }
+
+    if (command->has_balance_trim_delta) {
+        balance_controller_adjust_balance_trim(&s_controller, command->balance_trim_delta_deg);
+        trim_changed = true;
+        event_type = "trim_adjusted";
+        event_label = "adjusted";
+    }
+
+    if (command->capture_balance_trim) {
+        balance_controller_set_balance_trim(&s_controller, balance_angle_deg);
+        trim_changed = true;
+        event_type = "trim_captured";
+        event_label = "captured";
+    }
+
+    if (!trim_changed) {
+        return;
+    }
+
+    const float trim_deg = balance_controller_get_balance_trim(&s_controller);
+    lock_state();
+    s_app.balance_trim_deg = trim_deg;
+    unlock_state();
+
+    char description[128];
+    snprintf(
+        description,
+        sizeof(description),
+        "Balance trim %s to %.2f deg",
+        event_label,
+        (double)trim_deg);
+    queue_event(event_type, description);
+}
+
+static void publish_event_to_topics(
+    esp_mqtt_client_handle_t mqtt_handle,
+    const robot_topics_t *topics,
+    const robot_event_message_t *event_message)
+{
+    if (topics == NULL || event_message == NULL) {
+        return;
+    }
+
+    telemetry_publish_event(mqtt_handle, topics->event, ROBOT_DEVICE_ID, event_message);
+}
+
+static void publish_state_to_topics(
+    esp_mqtt_client_handle_t mqtt_handle,
+    const robot_topics_t *topics,
+    const telemetry_status_t *status)
+{
+    if (topics == NULL || status == NULL) {
+        return;
+    }
+
+    telemetry_publish_state_angle(mqtt_handle, topics->state_angle, ROBOT_DEVICE_ID, status);
+    telemetry_publish_state_sensors(mqtt_handle, topics->state_sensors, ROBOT_DEVICE_ID, status);
+    telemetry_publish_state_speed(mqtt_handle, topics->state_speed, ROBOT_DEVICE_ID, status);
+    telemetry_publish_state_full(mqtt_handle, topics->state_full, ROBOT_DEVICE_ID, status);
+}
+
+static void publish_heartbeat_to_topics(
+    esp_mqtt_client_handle_t mqtt_handle,
+    const robot_topics_t *topics,
+    const telemetry_status_t *status)
+{
+    if (topics == NULL || status == NULL) {
+        return;
+    }
+
+    telemetry_publish_heartbeat(
+        mqtt_handle,
+        topics->heartbeat,
+        ROBOT_DEVICE_ID,
+        status->wifi_rssi,
+        status->battery_percent);
+}
+
+static void control_timer_callback(void *arg)
 {
     (void)arg;
+    if (s_balance_task_handle != NULL) {
+        xTaskNotifyGive(s_balance_task_handle);
+    }
+}
+
+static void balance_task(void *arg)
+{
+    (void)arg;
+
     ESP_LOGI(TAG, "Balance task running on core %d", xPortGetCoreID());
 
+    int64_t last_tick_us = esp_timer_get_time();
+    int64_t last_diag_us = 0;
+    int64_t startup_quiet_until_us = last_tick_us + STARTUP_SETTLE_US;
+    int64_t auto_arm_started_us = 0;
     while (true) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        loop();
+
+        const int64_t now_us = esp_timer_get_time();
+        float dt_s = (float)(now_us - last_tick_us) / 1000000.0f;
+        if (dt_s <= 0.0f) {
+            dt_s = (float)ROBOT_CONTROL_INTERVAL_US / 1000000.0f;
+        }
+        last_tick_us = now_us;
+
+        control_updates_snapshot_t updates;
+        take_control_updates(&updates);
+
+        if (updates.angle_pid_valid) {
+            balance_controller_set_angle_pid(&s_controller, &updates.angle_pid);
+            lock_state();
+            s_app.angle_pid = updates.angle_pid;
+            unlock_state();
+        }
+        if (updates.speed_pid_valid) {
+            balance_controller_set_speed_pid(&s_controller, &updates.speed_pid);
+            lock_state();
+            s_app.speed_pid = updates.speed_pid;
+            unlock_state();
+        }
+        if (updates.command.arm_request_pending) {
+            balance_controller_set_armed(&s_controller, updates.command.arm_requested);
+        }
+
+        imu_mpu6050_sample_t sample = { 0 };
+        const esp_err_t imu_err = imu_mpu6050_update(dt_s, &sample);
+        if (imu_err != ESP_OK) {
+            ESP_LOGE(TAG, "IMU read failed: %s", esp_err_to_name(imu_err));
+            motor_driver_stop();
+            queue_event("imu_error", "Failed to read MPU6050");
+            continue;
+        }
+
+        const float balance_angle_deg = compute_balance_angle_deg(&sample);
+        const float balance_rate_dps = compute_balance_rate_dps(&sample);
+        apply_balance_trim_command(&updates.command, balance_angle_deg);
+
+        if (!balance_controller_is_armed(&s_controller)) {
+            s_controller.last_balance_angle_deg = balance_angle_deg;
+
+            if (now_us >= startup_quiet_until_us) {
+                if (fabsf(balance_angle_deg) <= ROBOT_REARM_TILT_DEG) {
+                    if (auto_arm_started_us == 0) {
+                        auto_arm_started_us = now_us;
+                    } else if ((now_us - auto_arm_started_us) >= AUTO_ARM_HOLD_US) {
+                        balance_controller_set_armed(&s_controller, true);
+                    }
+                } else {
+                    auto_arm_started_us = 0;
+                }
+            } else {
+                auto_arm_started_us = 0;
+            }
+
+            if (!balance_controller_is_armed(&s_controller)) {
+                balance_controller_reset(&s_controller);
+                motor_driver_stop();
+
+                robot_motor_output_t waiting_output = { 0 };
+                update_control_state(&sample, balance_angle_deg, balance_rate_dps, &waiting_output, true);
+
+                if ((now_us - last_diag_us) >= 200000LL) {
+                    printf(
+                        "accX: %.2f accY: %.2f accZ: %.2f\n",
+                        (double)sample.accel_x_g,
+                        (double)sample.accel_y_g,
+                        (double)sample.accel_z_g);
+                    ESP_LOGI(
+                        TAG,
+                        "WAIT axis=%s pitch=%.2f roll=%.2f accelPitch=%.2f accelRoll=%.2f angle=%.2f rate=%.2f trim=%.2f ready_in_ms=%ld arm_hold_ms=%ld",
+                        balance_axis_name(),
+                        (double)sample.pitch_deg,
+                        (double)sample.roll_deg,
+                        (double)sample.accel_pitch_deg,
+                        (double)sample.accel_roll_deg,
+                        (double)balance_angle_deg,
+                        (double)balance_rate_dps,
+                        (double)balance_controller_get_balance_trim(&s_controller),
+                        (long)((startup_quiet_until_us > now_us) ? ((startup_quiet_until_us - now_us) / 1000LL) : 0L),
+                        (long)((auto_arm_started_us > 0) ? ((now_us - auto_arm_started_us) / 1000LL) : 0L));
+                    last_diag_us = now_us;
+                }
+                continue;
+            }
+        }
+
+        const bool command_fresh =
+            (now_us - updates.command.updated_at_us) <= ((int64_t)ROBOT_COMMAND_TIMEOUT_MS * 1000LL);
+
+        const balance_controller_input_t input = {
+            .balance_angle_deg = balance_angle_deg,
+            .balance_rate_dps = balance_rate_dps,
+            .drive_command = updates.command.speed,
+            .turn_command = updates.command.turn,
+            .command_fresh = command_fresh,
+            .has_target_angle_override = updates.command.has_target_angle,
+            .target_angle_override_deg = updates.command.target_angle_deg,
+            .dt_s = dt_s,
+            .now_us = now_us,
+        };
+        robot_motor_output_t output = { 0 };
+        balance_controller_update(&s_controller, &input, &output);
+
+        if (output.armed) {
+            motor_driver_set_output(output.left_norm, output.right_norm);
+        } else {
+            motor_driver_stop();
+        }
+
+        update_control_state(&sample, balance_angle_deg, balance_rate_dps, &output, true);
+
+        if ((now_us - last_diag_us) >= 200000LL) {
+            printf(
+                "accX: %.2f accY: %.2f accZ: %.2f\n",
+                (double)sample.accel_x_g,
+                (double)sample.accel_y_g,
+                (double)sample.accel_z_g);
+            ESP_LOGI(
+                TAG,
+                "BAL axis=%s pitch=%.2f roll=%.2f accelPitch=%.2f accelRoll=%.2f angle=%.2f rate=%.2f trim=%.2f target=%.2f left=%.2f right=%.2f armed=%d fall=%d",
+                balance_axis_name(),
+                (double)sample.pitch_deg,
+                (double)sample.roll_deg,
+                (double)sample.accel_pitch_deg,
+                (double)sample.accel_roll_deg,
+                (double)balance_angle_deg,
+                (double)balance_rate_dps,
+                (double)balance_controller_get_balance_trim(&s_controller),
+                (double)output.target_angle_deg,
+                (double)output.left_norm,
+                (double)output.right_norm,
+                output.armed,
+                output.fall_detected);
+            last_diag_us = now_us;
+        }
     }
 }
 
-static void communicationTask(void *arg)
+static void mqtt_task(void *arg)
 {
     (void)arg;
-    ESP_LOGI(TAG, "Comm task running on core %d", xPortGetCoreID());
+
+    ESP_LOGI(TAG, "MQTT task running on core %d", xPortGetCoreID());
+
+    int64_t last_telemetry_us = 0;
+    int64_t last_heartbeat_us = 0;
+    int64_t last_rssi_us = 0;
+    int64_t last_reconnect_us = 0;
 
     while (true) {
-        parseSerialCommand();
-        updateWifiRssi();
-        updateHttpClientCount();
-        printDebugStatus();
-        vTaskDelay(pdMS_TO_TICKS(COMM_TASK_PERIOD_MS));
+        const int64_t now_us = esp_timer_get_time();
+
+        if ((now_us - last_rssi_us) >= ((int64_t)WIFI_RSSI_REFRESH_MS * 1000LL)) {
+            refresh_wifi_rssi();
+            update_battery_state();
+            last_rssi_us = now_us;
+        }
+
+        const bool mqtt_connected = robot_mqtt_is_connected(&s_mqtt);
+        const esp_mqtt_client_handle_t mqtt_handle = robot_mqtt_handle(&s_mqtt);
+        if (!mqtt_connected && mqtt_handle != NULL &&
+            (now_us - last_reconnect_us) >= MQTT_RECONNECT_INTERVAL_US) {
+            const esp_err_t reconnect_err = esp_mqtt_client_reconnect(mqtt_handle);
+            if (reconnect_err == ESP_OK) {
+                last_reconnect_us = now_us;
+            }
+        }
+
+        if (mqtt_connected && mqtt_handle != NULL) {
+            robot_event_message_t event_message = { 0 };
+            if (take_pending_event(&event_message)) {
+                publish_event_to_topics(mqtt_handle, &s_app.topics, &event_message);
+                if (s_has_compat_topics) {
+                    publish_event_to_topics(mqtt_handle, &s_compat_topics, &event_message);
+                }
+            }
+
+            if ((now_us - last_telemetry_us) >= ((int64_t)ROBOT_TELEMETRY_INTERVAL_MS * 1000LL)) {
+                const telemetry_status_t status = snapshot_status();
+                publish_state_to_topics(mqtt_handle, &s_app.topics, &status);
+                if (s_has_compat_topics) {
+                    publish_state_to_topics(mqtt_handle, &s_compat_topics, &status);
+                }
+                last_telemetry_us = now_us;
+            }
+
+            if ((now_us - last_heartbeat_us) >= ((int64_t)ROBOT_HEARTBEAT_INTERVAL_MS * 1000LL)) {
+                const telemetry_status_t status = snapshot_status();
+                publish_heartbeat_to_topics(mqtt_handle, &s_app.topics, &status);
+                if (s_has_compat_topics) {
+                    publish_heartbeat_to_topics(mqtt_handle, &s_compat_topics, &status);
+                }
+                last_heartbeat_us = now_us;
+            }
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(50));
     }
+}
+
+static void setup_application_state(void)
+{
+    memset(&s_app, 0, sizeof(s_app));
+    s_app.lock = xSemaphoreCreateMutex();
+    s_app.angle_pid.p = ROBOT_DEFAULT_ANGLE_P;
+    s_app.angle_pid.i = ROBOT_DEFAULT_ANGLE_I;
+    s_app.angle_pid.d = ROBOT_DEFAULT_ANGLE_D;
+    s_app.speed_pid.p = ROBOT_DEFAULT_SPEED_P;
+    s_app.speed_pid.i = ROBOT_DEFAULT_SPEED_I;
+    s_app.speed_pid.d = ROBOT_DEFAULT_SPEED_D;
+    s_app.balance_trim_deg = ROBOT_BALANCE_TRIM_DEG;
+    build_topics(&s_app.topics);
+    s_has_compat_topics = strcmp(ROBOT_MQTT_TOPIC_PREFIX, LEGACY_MQTT_TOPIC_PREFIX) != 0;
+    if (s_has_compat_topics) {
+        build_topics_with_prefix(&s_compat_topics, LEGACY_MQTT_TOPIC_PREFIX);
+    } else {
+        memset(&s_compat_topics, 0, sizeof(s_compat_topics));
+    }
+}
+
+static void setup_modules(void)
+{
+    const imu_mpu6050_config_t imu_config = {
+        .port = I2C_NUM_0,
+        .sda_pin = (gpio_num_t)ROBOT_SDA_PIN,
+        .scl_pin = (gpio_num_t)ROBOT_SCL_PIN,
+        .clock_speed_hz = 400000,
+        .complementary_alpha = ROBOT_IMU_ALPHA,
+        .kalman_q_angle = ROBOT_KALMAN_Q_ANGLE,
+        .kalman_q_bias = ROBOT_KALMAN_Q_BIAS,
+        .kalman_r_measure = ROBOT_KALMAN_R_MEASURE,
+    };
+    ESP_ERROR_CHECK(imu_mpu6050_init(&imu_config));
+    const uint32_t calibration_samples = ROBOT_STARTUP_ZERO_CALIBRATION ? ROBOT_STARTUP_ZERO_SAMPLES : 50U;
+    ESP_ERROR_CHECK(imu_mpu6050_calibrate(calibration_samples, 5));
+
+    const motor_driver_config_t motor_config = {
+        .left_step_pin = (gpio_num_t)ROBOT_LEFT_STEP_PIN,
+        .left_dir_pin = (gpio_num_t)ROBOT_LEFT_DIR_PIN,
+        .right_step_pin = (gpio_num_t)ROBOT_RIGHT_STEP_PIN,
+        .right_dir_pin = (gpio_num_t)ROBOT_RIGHT_DIR_PIN,
+        .enable_pin = (gpio_num_t)ROBOT_ENABLE_PIN,
+        .min_frequency_hz = ROBOT_MOTOR_MIN_FREQ_HZ,
+        .max_frequency_hz = ROBOT_MOTOR_MAX_FREQ_HZ,
+        .stop_deadband = ROBOT_MOTOR_STOP_DEADBAND,
+        .invert_left_direction = ROBOT_INVERT_LEFT_MOTOR,
+        .invert_right_direction = ROBOT_INVERT_RIGHT_MOTOR,
+    };
+    ESP_ERROR_CHECK(motor_driver_init(&motor_config));
+
+    const balance_controller_config_t controller_config = {
+        .max_tilt_deg = demo_disable_tilt_shutdown() ? 1000.0f : ROBOT_MAX_TILT_DEG,
+        .rearm_tilt_deg = demo_disable_tilt_shutdown() ? 1000.0f : ROBOT_REARM_TILT_DEG,
+        .rearm_hold_ms = demo_disable_tilt_shutdown() ? 0U : ROBOT_REARM_HOLD_MS,
+        .max_target_angle_deg = ROBOT_TARGET_ANGLE_LIMIT_DEG,
+        .max_drive_target_angle_deg = ROBOT_DRIVE_TARGET_ANGLE_LIMIT_DEG,
+        .target_angle_slew_rate_dps = ROBOT_TARGET_SLEW_RATE_DPS,
+        .balance_trim_deg = ROBOT_BALANCE_TRIM_DEG,
+        .max_turn_bias = ROBOT_TURN_BIAS_LIMIT,
+        .output_limit = ROBOT_PID_OUTPUT_LIMIT,
+        .armed_on_boot = ROBOT_AUTO_ARM_ON_BOOT,
+    };
+    balance_controller_init(&s_controller, &controller_config, &s_app.angle_pid, &s_app.speed_pid);
+
+    ESP_LOGI(
+        TAG,
+        "IMU estimator=Kalman Q_angle=%.5f Q_bias=%.5f R_measure=%.3f",
+        (double)ROBOT_KALMAN_Q_ANGLE,
+        (double)ROBOT_KALMAN_Q_BIAS,
+        (double)ROBOT_KALMAN_R_MEASURE);
+
+    if (!balance_only_mode_enabled()) {
+        ESP_ERROR_CHECK(battery_monitor_init());
+        update_battery_state();
+    }
+}
+
+static void setup_network(void)
+{
+    ESP_ERROR_CHECK(init_nvs_flash_storage());
+    ESP_ERROR_CHECK(wifi_init_sta());
+
+    const robot_mqtt_config_t mqtt_config = {
+        .host = ROBOT_MQTT_HOST,
+        .port = ROBOT_MQTT_PORT,
+        .username = ROBOT_MQTT_USERNAME,
+        .password = ROBOT_MQTT_PASSWORD,
+        .topics = &s_app.topics,
+        .compat_topics = s_has_compat_topics ? &s_compat_topics : NULL,
+        .command_callback = on_mqtt_command,
+        .pid_callback = on_mqtt_pid,
+        .connection_callback = on_mqtt_connection,
+        .context = &s_app,
+    };
+    ESP_ERROR_CHECK(robot_mqtt_init(&s_mqtt, &mqtt_config));
+    ESP_ERROR_CHECK(robot_mqtt_start(&s_mqtt));
+    s_app.mqtt_client = robot_mqtt_handle(&s_mqtt);
 }
 
 void app_main(void)
 {
-    setup();
+    setvbuf(stdout, NULL, _IONBF, 0);
 
-    if (xTaskCreatePinnedToCore(balanceTask, "balance_task", 4096, NULL, 10, &s_balanceTaskHandle, 1) != pdPASS) {
+    setup_application_state();
+    setup_modules();
+    if (!balance_only_mode_enabled()) {
+        setup_network();
+
+        ESP_LOGI(TAG, "Topics:");
+        ESP_LOGI(TAG, "  CMD  %s", s_app.topics.control_move);
+        ESP_LOGI(TAG, "  PIDA %s", s_app.topics.pid_angle);
+        ESP_LOGI(TAG, "  PIDS %s", s_app.topics.pid_speed);
+        ESP_LOGI(TAG, "  ANGL %s", s_app.topics.state_angle);
+        ESP_LOGI(TAG, "  SNSR %s", s_app.topics.state_sensors);
+        ESP_LOGI(TAG, "  SPED %s", s_app.topics.state_speed);
+        ESP_LOGI(TAG, "  FULL %s", s_app.topics.state_full);
+        ESP_LOGI(TAG, "  HRTB %s", s_app.topics.heartbeat);
+        ESP_LOGI(TAG, "  EVNT %s", s_app.topics.event);
+        if (s_has_compat_topics) {
+            ESP_LOGI(TAG, "Legacy topic compatibility enabled:");
+            ESP_LOGI(TAG, "  CMD  %s", s_compat_topics.control_move);
+            ESP_LOGI(TAG, "  PIDA %s", s_compat_topics.pid_angle);
+            ESP_LOGI(TAG, "  PIDS %s", s_compat_topics.pid_speed);
+            ESP_LOGI(TAG, "  ANGL %s", s_compat_topics.state_angle);
+            ESP_LOGI(TAG, "  SNSR %s", s_compat_topics.state_sensors);
+            ESP_LOGI(TAG, "  SPED %s", s_compat_topics.state_speed);
+            ESP_LOGI(TAG, "  FULL %s", s_compat_topics.state_full);
+            ESP_LOGI(TAG, "  HRTB %s", s_compat_topics.heartbeat);
+            ESP_LOGI(TAG, "  EVNT %s", s_compat_topics.event);
+        }
+    } else {
+        ESP_LOGW(TAG, "Balance-only mode enabled");
+        ESP_LOGW(TAG, "Wi-Fi, MQTT, telemetry, and battery monitor are disabled");
+        if (demo_disable_tilt_shutdown()) {
+            ESP_LOGW(TAG, "Demo mode: tilt shutdown is disabled");
+        }
+        ESP_LOGI(
+            TAG,
+            "Angle PID mode=%s P=%.2f I=%.2f D=%.2f output_limit=%.2f axis=%s drive_limit=%.2f slew=%.1fdeg/s invertBal=%d invertL=%d invertR=%d",
+            ROBOT_ANGLE_PID_MODE_NAME,
+            (double)s_app.angle_pid.p,
+            (double)s_app.angle_pid.i,
+            (double)s_app.angle_pid.d,
+            (double)ROBOT_PID_OUTPUT_LIMIT,
+            balance_axis_name(),
+            (double)ROBOT_DRIVE_TARGET_ANGLE_LIMIT_DEG,
+            (double)ROBOT_TARGET_SLEW_RATE_DPS,
+            ROBOT_INVERT_BALANCE_SIGN,
+            ROBOT_INVERT_LEFT_MOTOR,
+            ROBOT_INVERT_RIGHT_MOTOR);
+        if (ROBOT_ANGLE_PID_USES_ZN) {
+            ESP_LOGI(
+                TAG,
+                "ZN inputs Ku=%.2f Tu=%.3fs",
+                (double)ROBOT_ZN_KU,
+                (double)ROBOT_ZN_TU_S);
+        }
+    }
+
+    if (xTaskCreatePinnedToCore(balance_task, "balance_task", 6144, NULL, 10, &s_balance_task_handle, 1) != pdPASS) {
         ESP_LOGE(TAG, "Failed to create balance task");
         ESP_ERROR_CHECK(ESP_FAIL);
     }
-
-    if (xTaskCreatePinnedToCore(communicationTask, "comm_task", 4096, NULL, 4, NULL, 0) != pdPASS) {
-        ESP_LOGE(TAG, "Failed to create comm task");
+    if (!balance_only_mode_enabled() &&
+        xTaskCreatePinnedToCore(mqtt_task, "mqtt_task", 6144, NULL, 5, NULL, 0) != pdPASS) {
+        ESP_LOGE(TAG, "Failed to create MQTT task");
         ESP_ERROR_CHECK(ESP_FAIL);
     }
 
-    const esp_timer_create_args_t timerArgs = {
-        .callback = loopTimerCallback,
+    const esp_timer_create_args_t timer_args = {
+        .callback = control_timer_callback,
         .arg = NULL,
-        .name = "loop_timer",
+        .dispatch_method = ESP_TIMER_TASK,
+        .name = "balance_loop",
+        .skip_unhandled_events = true,
     };
-    ESP_ERROR_CHECK(esp_timer_create(&timerArgs, &s_loopTimer));
-    ESP_ERROR_CHECK(esp_timer_start_periodic(s_loopTimer, CONTROL_PERIOD_US));
+    ESP_ERROR_CHECK(esp_timer_create(&timer_args, &s_control_timer));
+    ESP_ERROR_CHECK(esp_timer_start_periodic(s_control_timer, ROBOT_CONTROL_INTERVAL_US));
 
-    vTaskDelete(NULL);
+    ESP_LOGI(TAG, "Balance robot setup complete. Control period=%dus", ROBOT_CONTROL_INTERVAL_US);
 }

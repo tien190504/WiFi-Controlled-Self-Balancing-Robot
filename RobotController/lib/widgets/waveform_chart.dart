@@ -1,9 +1,11 @@
 import 'dart:math';
+
 import 'package:flutter/material.dart';
+
 import '../theme/app_theme.dart';
 
 /// Real-time waveform chart.
-/// Ring buffer of up to 300 data points, drawn as a scrolling red line.
+/// Ring buffer of up to 300 data points, drawn as a scrolling line.
 class WaveformChart extends StatelessWidget {
   final List<double> dataPoints;
   final double yRange;
@@ -18,8 +20,10 @@ class WaveformChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _WaveformPainter(dataPoints: dataPoints, yRange: yRange),
+    return SizedBox.expand(
+      child: CustomPaint(
+        painter: _WaveformPainter(dataPoints: dataPoints, yRange: yRange),
+      ),
     );
   }
 }
@@ -33,31 +37,35 @@ class _WaveformPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const marginLeft = 65.0;
-    const marginRight = 15.0;
-    const marginTop = 40.0;
-    const marginBottom = 40.0;
+    final marginLeft = max(56.0, size.width * 0.07);
+    const marginRight = 18.0;
+    const marginTop = 24.0;
+    const marginBottom = 46.0;
 
-    final chartW = size.width - marginLeft - marginRight;
-    final chartH = size.height - marginTop - marginBottom;
+    final chartWidth = size.width - marginLeft - marginRight;
+    final chartHeight = size.height - marginTop - marginBottom;
+    if (chartWidth <= 0 || chartHeight <= 0) {
+      return;
+    }
+
     final chartLeft = marginLeft;
     final chartTop = marginTop;
-    final chartRight = chartLeft + chartW;
-    final chartBottom = chartTop + chartH;
+    final chartRight = chartLeft + chartWidth;
+    final chartBottom = chartTop + chartHeight;
 
-    // Border
+    final borderPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = AppColors.gridDivider;
+
     canvas.drawRect(
       Rect.fromLTRB(chartLeft, chartTop, chartRight, chartBottom),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..color = AppColors.gridDivider,
+      borderPaint,
     );
 
-    // Horizontal grid + Y labels
-    const hLines = 6;
-    for (int i = 0; i <= hLines; i++) {
-      final y = chartTop + (chartH / hLines) * i;
+    const horizontalLines = 6;
+    for (var i = 0; i <= horizontalLines; i++) {
+      final y = chartTop + (chartHeight / horizontalLines) * i;
       canvas.drawLine(
         Offset(chartLeft, y),
         Offset(chartRight, y),
@@ -65,80 +73,75 @@ class _WaveformPainter extends CustomPainter {
           ..strokeWidth = 0.5
           ..color = AppColors.gridDivider,
       );
-      final val = yRange - (2 * yRange / hLines) * i;
+
+      final labelValue = yRange - (2 * yRange / horizontalLines) * i;
       _drawText(
         canvas,
-        '${val.toStringAsFixed(0)}°',
+        '${labelValue.toStringAsFixed(0)} deg',
         Offset(chartLeft - 8, y),
-        TextStyle(color: AppColors.textSecondary, fontSize: 11),
+        const TextStyle(color: AppColors.textSecondary, fontSize: 11),
         align: TextAlign.right,
       );
     }
 
-    // Vertical grid
-    const vLines = 10;
-    for (int i = 0; i <= vLines; i++) {
-      final x = chartLeft + (chartW / vLines) * i;
+    const verticalLines = 12;
+    for (var i = 0; i <= verticalLines; i++) {
+      final x = chartLeft + (chartWidth / verticalLines) * i;
       canvas.drawLine(
         Offset(x, chartTop),
         Offset(x, chartBottom),
         Paint()
           ..strokeWidth = 0.5
-          ..color = AppColors.gridDivider,
+          ..color = AppColors.gridDivider.withValues(alpha: 0.9),
       );
     }
 
-    // Target line (y = 0)
-    final zeroY = chartTop + chartH / 2;
-    final dashPaint = Paint()
-      ..strokeWidth = 1.5
-      ..color = AppColors.tertiaryAccent;
+    final zeroY = chartTop + chartHeight / 2;
     _drawDashedLine(
       canvas,
       Offset(chartLeft, zeroY),
       Offset(chartRight, zeroY),
-      dashPaint,
+      Paint()
+        ..strokeWidth = 1.5
+        ..color = AppColors.tertiaryAccent,
     );
 
-    // X-axis label
     _drawText(
       canvas,
       'Time (s)',
-      Offset(chartLeft + chartW / 2, chartBottom + 28),
-      TextStyle(color: AppColors.textSecondary, fontSize: 12),
+      Offset(chartLeft + chartWidth / 2, chartBottom + 28),
+      const TextStyle(color: AppColors.textSecondary, fontSize: 12),
     );
 
-    // Y-axis label
     canvas.save();
-    canvas.translate(14, chartTop + chartH / 2);
+    canvas.translate(18, chartTop + chartHeight / 2);
     canvas.rotate(-pi / 2);
     _drawText(
       canvas,
-      'Angle (°)',
+      'Angle (deg)',
       Offset.zero,
-      TextStyle(color: AppColors.textSecondary, fontSize: 12),
+      const TextStyle(color: AppColors.textSecondary, fontSize: 12),
     );
     canvas.restore();
 
-    // Waveform
     if (dataPoints.length > 1) {
-      final path = Path();
-      final stepX = chartW / (maxPoints - 1);
+      final waveformPath = Path();
+      final stepX = chartWidth / (maxPoints - 1);
 
-      for (int i = 0; i < dataPoints.length; i++) {
+      for (var i = 0; i < dataPoints.length; i++) {
         final x = chartLeft + i * stepX;
         final normalized = (dataPoints[i] + yRange) / (2 * yRange);
-        final y = chartBottom - normalized.clamp(0.0, 1.0) * chartH;
+        final y = chartBottom - normalized.clamp(0.0, 1.0) * chartHeight;
 
         if (i == 0) {
-          path.moveTo(x, y);
+          waveformPath.moveTo(x, y);
         } else {
-          path.lineTo(x, y);
+          waveformPath.lineTo(x, y);
         }
       }
 
       canvas.drawPath(
-        path,
+        waveformPath,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.5
@@ -148,72 +151,76 @@ class _WaveformPainter extends CustomPainter {
       );
     }
 
-    // Legend
-    final legendX = chartLeft + 12;
-    final legendY = chartTop + 18.0;
+    final legendY = chartTop + 16;
+    final angleLegendX = chartLeft + 16;
     canvas.drawCircle(
-      Offset(legendX, legendY - 4),
+      Offset(angleLegendX, legendY),
       5,
       Paint()..color = AppColors.danger,
     );
     _drawText(
       canvas,
       'Angle',
-      Offset(legendX + 12, legendY),
+      Offset(angleLegendX + 14, legendY),
       const TextStyle(color: Colors.white, fontSize: 12),
       align: TextAlign.left,
     );
 
+    final targetLegendX = angleLegendX + 96;
     canvas.drawCircle(
-      Offset(legendX + 80, legendY - 4),
+      Offset(targetLegendX, legendY),
       5,
       Paint()..color = AppColors.tertiaryAccent,
     );
     _drawText(
       canvas,
       'Target',
-      Offset(legendX + 92, legendY),
+      Offset(targetLegendX + 14, legendY),
       const TextStyle(color: Colors.white, fontSize: 12),
       align: TextAlign.left,
     );
   }
 
   void _drawDashedLine(Canvas canvas, Offset start, Offset end, Paint paint) {
-    const dashLen = 10.0;
-    const gapLen = 5.0;
+    const dashLength = 10.0;
+    const gapLength = 5.0;
     var x = start.dx;
     while (x < end.dx) {
       canvas.drawLine(
         Offset(x, start.dy),
-        Offset(min(x + dashLen, end.dx), start.dy),
+        Offset(min(x + dashLength, end.dx), start.dy),
         paint,
       );
-      x += dashLen + gapLen;
+      x += dashLength + gapLength;
     }
   }
 
   void _drawText(
     Canvas canvas,
     String text,
-    Offset pos,
+    Offset position,
     TextStyle style, {
     TextAlign align = TextAlign.center,
   }) {
-    final tp = TextPainter(
+    final textPainter = TextPainter(
       text: TextSpan(text: text, style: style),
       textDirection: TextDirection.ltr,
     )..layout();
+
     double dx;
     if (align == TextAlign.right) {
-      dx = pos.dx - tp.width;
+      dx = position.dx - textPainter.width;
     } else if (align == TextAlign.left) {
-      dx = pos.dx;
+      dx = position.dx;
     } else {
-      dx = pos.dx - tp.width / 2;
+      dx = position.dx - textPainter.width / 2;
     }
-    tp.paint(canvas, Offset(dx, pos.dy - tp.height / 2));
+
+    textPainter.paint(canvas, Offset(dx, position.dy - textPainter.height / 2));
   }
 
   @override
-  bool shouldRepaint(covariant _WaveformPainter old) => true;
+  bool shouldRepaint(covariant _WaveformPainter oldDelegate) {
+    return oldDelegate.dataPoints != dataPoints || oldDelegate.yRange != yRange;
+  }
 }

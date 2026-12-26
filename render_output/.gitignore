@@ -1,0 +1,6 @@
+# Reusable Blender frames, temporary review media and local run logs.
+frames_*/
+__pycache__/
+_qa/
+*.log
+*.part.mp4

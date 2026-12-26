@@ -14,6 +14,7 @@ typedef struct {
     gpio_num_t enable_pin;
     uint32_t min_frequency_hz;
     uint32_t max_frequency_hz;
+    float stop_deadband;
     bool invert_left_direction;
     bool invert_right_direction;
 } motor_driver_config_t;

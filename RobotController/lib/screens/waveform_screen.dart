@@ -24,16 +24,19 @@ class _WaveformScreenState extends State<WaveformScreen> {
   void _clearChart() {
     MqttService().clearWaveform();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Chart cleared'), duration: Duration(seconds: 1)),
+      const SnackBar(
+        content: Text('Chart cleared'),
+        duration: Duration(seconds: 1),
+      ),
     );
   }
 
   Future<void> _exportData() async {
     final data = List<double>.from(MqttService().waveformData);
     if (data.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No data to export')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('No data to export')));
       return;
     }
 
@@ -43,8 +46,13 @@ class _WaveformScreenState extends State<WaveformScreen> {
         ...data.asMap().entries.map((e) => [e.key, e.value.toStringAsFixed(2)]),
       ];
       final csvStr = const ListToCsvConverter().convert(rows);
-      final dir = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
-      final timestamp = DateTime.now().toIso8601String().replaceAll(':', '-').split('.')[0];
+      final dir =
+          await getExternalStorageDirectory() ??
+          await getApplicationDocumentsDirectory();
+      final timestamp = DateTime.now()
+          .toIso8601String()
+          .replaceAll(':', '-')
+          .split('.')[0];
       final file = File('${dir.path}/robot_waveform_$timestamp.csv');
       await file.writeAsString(csvStr);
 
@@ -55,48 +63,111 @@ class _WaveformScreenState extends State<WaveformScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Export failed: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Export failed: $e')));
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        // Top bar
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxHeight < 520;
+        final stackControls = constraints.maxWidth < 720;
+        final chartHeight = compact ? 320.0 : constraints.maxHeight - 92;
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
             children: [
-              Text('REAL-TIME WAVEFORM', style: AppTextStyles.title().copyWith(fontSize: 18)),
-              const Spacer(),
-              _topButton(_isPaused ? 'RESUME' : 'PAUSE', _togglePause, AppColors.surface),
-              const SizedBox(width: 8),
-              _topButton('CLEAR', _clearChart, AppColors.surface),
-              const SizedBox(width: 8),
-              _topButton('EXPORT', _exportData, AppColors.secondaryAccent),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                child: stackControls
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'REAL-TIME WAVEFORM',
+                            style: AppTextStyles.title().copyWith(fontSize: 18),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _topButton(
+                                _isPaused ? 'RESUME' : 'PAUSE',
+                                _togglePause,
+                                AppColors.surface,
+                              ),
+                              _topButton(
+                                'CLEAR',
+                                _clearChart,
+                                AppColors.surface,
+                              ),
+                              _topButton(
+                                'EXPORT',
+                                _exportData,
+                                AppColors.secondaryAccent,
+                              ),
+                            ],
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Text(
+                            'REAL-TIME WAVEFORM',
+                            style: AppTextStyles.title().copyWith(fontSize: 18),
+                          ),
+                          const Spacer(),
+                          _topButton(
+                            _isPaused ? 'RESUME' : 'PAUSE',
+                            _togglePause,
+                            AppColors.surface,
+                          ),
+                          const SizedBox(width: 8),
+                          _topButton('CLEAR', _clearChart, AppColors.surface),
+                          const SizedBox(width: 8),
+                          _topButton(
+                            'EXPORT',
+                            _exportData,
+                            AppColors.secondaryAccent,
+                          ),
+                        ],
+                      ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: SizedBox(
+                  height: chartHeight,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.gridDivider),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: ListenableBuilder(
+                        listenable: MqttService(),
+                        builder: (context, _) {
+                          return WaveformChart(
+                            dataPoints: MqttService().waveformData,
+                            isPaused: _isPaused,
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
-        ),
-        // Chart
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-            child: ListenableBuilder(
-              listenable: MqttService(),
-              builder: (context, _) {
-                return WaveformChart(
-                  dataPoints: MqttService().waveformData,
-                  isPaused: _isPaused,
-                );
-              },
-            ),
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 

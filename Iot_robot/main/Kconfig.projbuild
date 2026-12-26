@@ -6,48 +6,103 @@ config BALANCE_ROBOT_DEVICE_ID
 
 config BALANCE_ROBOT_WIFI_SSID
     string "Wi-Fi SSID"
-    default "Xiaomi 14"
+    default ""
 
 config BALANCE_ROBOT_WIFI_PASSWORD
     string "Wi-Fi password"
-    default "19052004"
+    default ""
+
+config BALANCE_ROBOT_WIFI_ENABLE_SMARTCONFIG
+    bool "Enable SmartConfig fallback for phone Wi-Fi provisioning"
+    default y
+    help
+        When enabled, the ESP32 keeps trying the saved Wi-Fi profile first.
+        If there is no saved profile, or reconnect attempts keep failing,
+        the device enters SmartConfig mode so a phone can send the current
+        Wi-Fi credentials. The received profile is saved to flash for the
+        next boot.
+
+config BALANCE_ROBOT_WIFI_RETRY_BEFORE_SMARTCONFIG
+    int "Wi-Fi retries before SmartConfig fallback"
+    range 1 30
+    default 5
 
 config BALANCE_ROBOT_MQTT_HOST
     string "MQTT broker host"
-    default "10.235.155.125"
+    default "localhost"
 
 config BALANCE_ROBOT_MQTT_PORT
     int "MQTT broker port"
     range 1 65535
     default 1883
 
+config BALANCE_ROBOT_MQTT_USERNAME
+    string "MQTT username"
+    default ""
+
+config BALANCE_ROBOT_MQTT_PASSWORD
+    string "MQTT password"
+    default ""
+
+config BALANCE_ROBOT_MQTT_TOPIC_PREFIX
+    string "MQTT topic prefix"
+    default "robot"
+
+config BALANCE_ROBOT_BALANCE_ONLY_MODE
+    bool "Balance-only mode (disable Wi-Fi, MQTT, telemetry)"
+    default n
+
 config BALANCE_ROBOT_SDA_PIN
     int "MPU6050 SDA pin"
-    default 19
+    default 21
 
 config BALANCE_ROBOT_SCL_PIN
     int "MPU6050 SCL pin"
-    default 18
+    default 19
 
 config BALANCE_ROBOT_LEFT_STEP_PIN
     int "Left motor STEP pin"
-    default 26
+    default 25
 
 config BALANCE_ROBOT_LEFT_DIR_PIN
     int "Left motor DIR pin"
-    default 25
+    default 26
 
 config BALANCE_ROBOT_RIGHT_STEP_PIN
     int "Right motor STEP pin"
-    default 33
+    default 32
 
 config BALANCE_ROBOT_RIGHT_DIR_PIN
     int "Right motor DIR pin"
-    default 32
+    default 33
 
 config BALANCE_ROBOT_ENABLE_PIN
-    int "Motor ENABLE pin"
-    default 27
+    int "Motor ENABLE pin (-1 if tied to GND)"
+    default -1
+
+config BALANCE_ROBOT_BATTERY_ADC_PIN
+    int "Battery ADC pin (-1 to disable)"
+    range -1 39
+    default 34
+
+config BALANCE_ROBOT_BATTERY_DIVIDER_X100
+    int "Battery divider ratio x100"
+    range 100 1000
+    default 200
+
+config BALANCE_ROBOT_BATTERY_MIN_MV
+    int "Battery empty voltage (mV)"
+    range 1000 5000
+    default 3300
+
+config BALANCE_ROBOT_BATTERY_MAX_MV
+    int "Battery full voltage (mV)"
+    range 1000 5000
+    default 4200
+
+config BALANCE_ROBOT_AUTO_ARM_ON_BOOT
+    bool "Auto-arm on boot"
+    default n
 
 config BALANCE_ROBOT_CONTROL_LOOP_HZ
     int "Control loop frequency (Hz)"
@@ -70,14 +125,35 @@ config BALANCE_ROBOT_COMMAND_TIMEOUT_MS
     default 500
 
 config BALANCE_ROBOT_IMU_ALPHA_X1000
-    int "Complementary filter alpha x1000"
+    int "Legacy complementary filter alpha x1000"
     range 900 999
     default 980
+
+config BALANCE_ROBOT_KALMAN_Q_ANGLE_X100000
+    int "Kalman process noise (angle) x100000"
+    range 1 5000
+    default 100
+    help
+        Default 0.00100. Increase if the estimated angle reacts too slowly.
+
+config BALANCE_ROBOT_KALMAN_Q_BIAS_X100000
+    int "Kalman process noise (gyro bias) x100000"
+    range 1 10000
+    default 300
+    help
+        Default 0.00300. Increase if gyro bias drifts noticeably over time.
+
+config BALANCE_ROBOT_KALMAN_R_MEASURE_X1000
+    int "Kalman measurement noise x1000"
+    range 1 1000
+    default 30
+    help
+        Default 0.030. Increase if accelerometer angle is very noisy under vibration.
 
 config BALANCE_ROBOT_MAX_TILT_DEG
     int "Safety tilt limit (deg)"
     range 10 60
-    default 35
+    default 45
 
 config BALANCE_ROBOT_REARM_TILT_DEG
     int "Rearm tilt threshold (deg)"
@@ -94,26 +170,54 @@ config BALANCE_ROBOT_TARGET_ANGLE_LIMIT_DEG
     range 1 20
     default 8
 
+config BALANCE_ROBOT_DRIVE_TARGET_ANGLE_LIMIT_X10
+    int "Drive target angle limit x10 (deg)"
+    range 1 100
+    default 30
+    help
+        Limit used for forward/backward commands from the app.
+        Keep this lower than the absolute target angle limit to avoid
+        the robot pitching too aggressively when a move command arrives.
+
+config BALANCE_ROBOT_TARGET_SLEW_RATE_DPS_X10
+    int "Target angle slew rate x10 (deg/s)"
+    range 10 1000
+    default 180
+    help
+        Rate-limit the balance target so move commands tilt the robot
+        progressively instead of stepping instantly to the full angle.
+
 config BALANCE_ROBOT_BALANCE_TRIM_X10
     int "Balance trim x10 (deg)"
     range -150 150
     default 0
 
 config BALANCE_ROBOT_USE_ROLL_FOR_BALANCE
-    bool "Use roll axis for balance"
+    bool "Use roll axis for balance instead of pitch"
     default n
 
 config BALANCE_ROBOT_INVERT_BALANCE_SIGN
     bool "Invert balance angle sign"
     default n
+    help
+        Toggle this if the balance reaction is reversed.
+        If the robot leans forward and the wheels move backward,
+        or leans backward and the wheels move forward, enable or
+        disable this option to flip the balance correction direction.
 
 config BALANCE_ROBOT_INVERT_LEFT_MOTOR
     bool "Invert left motor direction"
     default n
+    help
+        Use this only when the left wheel spins the opposite way from
+        the commanded direction.
 
 config BALANCE_ROBOT_INVERT_RIGHT_MOTOR
     bool "Invert right motor direction"
-    default n
+    default y
+    help
+        Use this only when the right wheel spins the opposite way from
+        the commanded direction.
 
 config BALANCE_ROBOT_TURN_BIAS_LIMIT_X100
     int "Turn bias limit x100"
@@ -125,20 +229,53 @@ config BALANCE_ROBOT_PID_OUTPUT_LIMIT
     range 10 500
     default 100
 
+choice BALANCE_ROBOT_ANGLE_PID_TUNING_MODE
+    prompt "Angle PID tuning mode"
+    default BALANCE_ROBOT_ANGLE_PID_MANUAL
+
+config BALANCE_ROBOT_ANGLE_PID_MANUAL
+    bool "Manual Kp/Ki/Kd"
+
+config BALANCE_ROBOT_ANGLE_PID_ZN_P
+    bool "Ziegler-Nichols P"
+
+config BALANCE_ROBOT_ANGLE_PID_ZN_PI
+    bool "Ziegler-Nichols PI"
+
+config BALANCE_ROBOT_ANGLE_PID_ZN_PID
+    bool "Ziegler-Nichols PID"
+
+endchoice
+
+config BALANCE_ROBOT_ZN_KU_X100
+    int "Ziegler-Nichols Ku x100"
+    range 1 100000
+    default 2500
+    depends on BALANCE_ROBOT_ANGLE_PID_ZN_P || BALANCE_ROBOT_ANGLE_PID_ZN_PI || BALANCE_ROBOT_ANGLE_PID_ZN_PID
+
+config BALANCE_ROBOT_ZN_TU_MS
+    int "Ziegler-Nichols Tu (ms)"
+    range 1 10000
+    default 500
+    depends on BALANCE_ROBOT_ANGLE_PID_ZN_PI || BALANCE_ROBOT_ANGLE_PID_ZN_PID
+
 config BALANCE_ROBOT_DEFAULT_ANGLE_P_X10
     int "Default angle P x10"
     range 1 1000
-    default 150
+    default 135
+    depends on BALANCE_ROBOT_ANGLE_PID_MANUAL
 
 config BALANCE_ROBOT_DEFAULT_ANGLE_I_X10
     int "Default angle I x10"
     range 0 100
-    default 5
+    default 0
+    depends on BALANCE_ROBOT_ANGLE_PID_MANUAL
 
 config BALANCE_ROBOT_DEFAULT_ANGLE_D_X10
     int "Default angle D x10"
     range 0 500
-    default 80
+    default 0
+    depends on BALANCE_ROBOT_ANGLE_PID_MANUAL
 
 config BALANCE_ROBOT_DEFAULT_SPEED_P_X10
     int "Default speed P x10"
@@ -164,5 +301,43 @@ config BALANCE_ROBOT_MOTOR_MAX_FREQ_HZ
     int "Maximum motor step frequency"
     range 200 10000
     default 1800
+
+config BALANCE_ROBOT_MOTOR_STOP_DEADBAND_X10
+    int "Stepper stop deadband x10 (%)"
+    range 0 50
+    default 5
+
+config BALANCE_ROBOT_STARTUP_ZERO_CALIBRATION
+    bool "Startup balance zero calibration"
+    default y
+
+config BALANCE_ROBOT_STARTUP_ZERO_SAMPLES
+    int "Startup balance zero calibration samples"
+    range 50 2000
+    default 200
+
+config BALANCE_ROBOT_ENABLE_IMPORTED_ESP01
+    bool "Compile imported esp_01 lib"
+    default n
+
+config BALANCE_ROBOT_ENABLE_IMPORTED_NRF24L01
+    bool "Compile imported nrf24l01 lib"
+    default n
+
+config BALANCE_ROBOT_ENABLE_IMPORTED_ADXL345
+    bool "Compile imported adxl345 lib"
+    default n
+
+config BALANCE_ROBOT_ENABLE_IMPORTED_TB6612
+    bool "Compile imported TB6612 lib"
+    default n
+
+config BALANCE_ROBOT_ENABLE_IMPORTED_QMC5883L
+    bool "Compile imported qmc5883l lib"
+    default n
+
+config BALANCE_ROBOT_ENABLE_IMPORTED_OPTICAL_ENCODER
+    bool "Compile imported optical_encoder lib"
+    default n
 
 endmenu

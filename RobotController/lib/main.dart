@@ -15,8 +15,16 @@ Future<void> main() async {
     DeviceOrientation.landscapeRight,
   ]);
 
-  // Immersive fullscreen
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  // Keep system bars available so SafeArea can reserve space cleanly.
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
+  );
 
   // Initialize API service (checks for existing JWT token)
   final api = ApiService();

@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!pom.xml
+!src/
+!src/**
+src/**/application-local.*
+src/**/.env*
+src/**/*.key
+src/**/*.pem
